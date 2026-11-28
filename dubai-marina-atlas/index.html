@@ -1251,6 +1251,58 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
 
 #marina-tour { pointer-events: auto; margin-bottom: 9px; }
 #marina-tour-stop { pointer-events: auto; }
+
+#dorra-interior-open { justify-content: space-between; width:100%; min-height:40px; margin:9px 0; }
+#dorra-interiors { position:fixed; inset:0; margin:0; padding:0; width:100%; height:100%; max-width:none; max-height:none; border:0; background:transparent; color:var(--text); overflow:hidden; }
+#dorra-interiors::backdrop { background:#071a1a9c; }
+#dorra-interiors[data-walking]::backdrop { background:transparent; }
+#interior-catalog { max-width:950px; margin:var(--top) auto; margin-inline:max(var(--left), (100% - 950px) / 2); max-height:calc(100% - var(--top) - var(--bottom)); overflow:auto; border-radius:20px; padding:clamp(14px,3vw,28px); background:linear-gradient(150deg,#203d3a,#091a1d 65%); }
+.interior-catalog-head,.interior-hud { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+#dorra-interiors h2 { margin:2px 0 0; font:500 clamp(22px,4vw,36px)/1.08 var(--serif); color:var(--title); }
+#dorra-interiors .eyebrow { margin:0; }
+.interior-catalog-head .btn,.interior-buttons .btn,.interior-navigation .btn { min-height:40px; padding:6px 11px; white-space:nowrap; }
+.interior-disclosure { max-width:67ch; color:var(--muted); font-size:14px; }
+#interior-types { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr)); gap:8px; }
+.interior-type { min-width:0; text-align:left; border:1px solid var(--line-strong); border-radius:12px; background:#122b2c; padding:9px 11px 11px; }
+.interior-type:is(:hover,:focus-visible) { background:#264843; }
+.interior-type canvas { display:block; width:100%; height:38px; margin-bottom:6px; }
+.interior-type strong { display:block; color:var(--sand); font-size:14px; line-height:1.2; }
+.interior-type small { display:block; color:var(--muted); margin-top:4px; line-height:1.22; }
+#interior-sources { color:var(--muted); font-size:13px; margin-top:15px; }
+#interior-sources summary { cursor:pointer; width:max-content; max-width:100%; color:var(--sand); padding:5px 0; }
+#interior-walk,#interior-look { position:absolute; inset:0; overflow:hidden; }
+#interior-look { touch-action:none; cursor:grab; }
+#interior-look:active { cursor:grabbing; }
+.interior-hud { position:absolute; top:var(--top); left:var(--left); right:var(--right); padding:12px; border-radius:14px; pointer-events:none; width:max-content; max-width:calc(100% - var(--left) - var(--right)); }
+.interior-hud .eyebrow { font-size:10px; line-height:1.25; }
+.interior-hud h2 { font-size:clamp(22px,4vw,30px) !important; }
+#interior-evidence { margin:3px 0 0; font-size:11px; color:var(--muted); }
+.interior-buttons { display:flex; gap:6px; pointer-events:auto; }
+.interior-foot { pointer-events:none; position:absolute; bottom:var(--bottom); left:var(--left); right:var(--right); display:flex; align-items:flex-end; justify-content:flex-end; gap:10px; }
+.interior-navigation { pointer-events:auto; padding:8px; border-radius:12px; width:max-content; max-width:100%; }
+.interior-navigation p { color:var(--muted); font-size:12px; margin:0 0 4px; }
+.interior-navigation > div { display:flex; align-items:center; gap:6px; }
+.interior-navigation label { padding:0 4px; font-size:12px; }
+#interior-room { min-width:0; max-width:215px; min-height:40px; background:#10282b; color:var(--text); border:1px solid var(--line-strong); border-radius:7px; font:inherit; padding:3px; }
+.interior-pad,.interior-touch { display:none; }
+@media (pointer:coarse), (max-width:650px) {
+  .interior-foot { justify-content:space-between; }
+  .interior-pad { display:grid; grid-template-columns:repeat(3,38px); gap:3px; padding:4px; border-radius:12px; pointer-events:auto; }
+  .interior-pad button { min-width:38px; min-height:40px; touch-action:none; background:#173335; border-radius:7px; }
+  .interior-pad button:first-child { grid-column:1 / -1; justify-self:center; }
+  .interior-pad button[data-held] { background:#437363; }
+  .interior-desktop,.interior-navigation label { display:none; }
+  .interior-navigation { min-width:0; }
+  .interior-navigation .btn { padding-inline:6px; }
+  .interior-touch { display:block; }
+}
+@media(max-width:530px) {
+  .interior-hud { flex-direction:column; gap:5px; }
+  .interior-buttons .btn { min-height:34px; font-size:12px; }
+  .interior-navigation > div { flex-wrap:wrap; }
+  #interior-room { max-width:100%; width:100%; font-size:12px; }
+  .interior-navigation [data-interior="start"] { min-height:32px; font-size:12px; }
+}
 </style>
 </head>
 <body data-mode="aerial" data-panel="">
@@ -1444,6 +1496,7 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
     <div id="architecture-body"></div><div id="architecture-sources"></div>
   </details>
   <div id="dorra-views" role="group" aria-label="Ракурс Dorra Bay" hidden><button type="button" data-dorra="canal">Канал</button><button type="button" data-dorra="street">Улица</button><button type="button" data-dorra="roof">Сверху</button><button type="button" data-dorra="terraces">Верхние террасы</button></div>
+  <button type="button" id="dorra-interior-open" class="btn btn-glass" data-action="dorra-interiors" hidden>Прогулка по интерьерам <span aria-hidden="true">↗</span></button>
   <div class="explorer-actions">
     <button type="button" class="btn btn-primary" data-action="window"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Вид из окна</button>
     <button type="button" class="btn btn-glass" data-action="entrance"><svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span>Ко входу</span></button>
@@ -1679,6 +1732,47 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
   </div>
 </div>
 
-<script src="atlas.js?v=6888561569e6" defer></script>
+<dialog id="dorra-interiors" aria-labelledby="interior-title">
+  <section id="interior-catalog" class="glass">
+    <header class="interior-catalog-head">
+      <div><p class="eyebrow">Dorra Bay · Dubai Marina Atlas</p><h2 id="interior-title">Прогулка по интерьерам</h2></div>
+      <button type="button" class="btn btn-glass" data-interior="exit">К карте</button>
+    </header>
+    <p class="interior-disclosure">Концептуальные меблированные интерьеры по мотивам публичных типологий. Пропорции, ориентация и панорама созданы для прогулки.</p>
+    <div id="interior-types"></div>
+    <details id="interior-sources">
+      <summary>Источники типологий</summary>
+      <p>У буквенных типов есть опубликованные схемы. Для пяти редких форматов открытые материалы подтверждают название или комнатность, а схема для прогулки придумана целиком.</p>
+      <p><a target="_blank" rel="noopener noreferrer" href="https://www.cayan.net/projects/dorrabay/">Страница проекта Cayan</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.bayut.com/buildings/dorra-bay/">Справочник Bayut</a></p>
+      <ul id="interior-source-list"></ul>
+    </details>
+  </section>
+  <section id="interior-walk" aria-labelledby="interior-walk-title" hidden>
+    <div id="interior-look" aria-label="Обзор интерьера"></div>
+    <header class="interior-hud glass">
+      <div><p class="eyebrow">Концептуальный интерьер · пример панорамы</p><h2 id="interior-walk-title"></h2><p id="interior-evidence"></p></div>
+      <div class="interior-buttons">
+        <button type="button" class="btn btn-glass" data-interior="catalog">Планировки</button>
+        <button type="button" class="btn btn-glass" data-interior="exit">К карте</button>
+      </div>
+    </header>
+    <div class="interior-foot">
+      <div class="interior-pad glass" role="group" aria-label="Шаги">
+        <button type="button" data-step="KeyW" aria-label="Шаг вперёд">↑</button>
+        <button type="button" data-step="KeyA" aria-label="Шаг влево">←</button>
+        <button type="button" data-step="KeyS" aria-label="Шаг назад">↓</button>
+        <button type="button" data-step="KeyD" aria-label="Шаг вправо">→</button>
+      </div>
+      <div class="interior-navigation glass">
+        <p class="interior-desktop">WASD или стрелки — шаг · перетаскивание — обзор · Q/E — поворот</p>
+        <p class="interior-touch">Стрелки — шаг · жест по сцене — обзор</p>
+        <div><label for="interior-room">Перейти</label><select id="interior-room"></select>
+        <button type="button" class="btn btn-glass" data-interior="start">На старт</button></div>
+      </div>
+    </div>
+  </section>
+</dialog>
+
+<script src="atlas.js?v=bd8bc52f2e87" defer></script>
 </body>
 </html>
