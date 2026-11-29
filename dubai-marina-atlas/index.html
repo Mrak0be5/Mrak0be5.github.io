@@ -1259,13 +1259,43 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
 /* Во время прогулки виден только кадр: подписи, карточка и кнопки атласа за прозрачным диалогом скрыты. */
 body[data-interior] > :not(#explorer-surface):not(#dorra-interiors):not(script):not(.sprite),
 body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !important; transition:none !important; }
-#interior-catalog { max-width:950px; margin:var(--top) auto; margin-inline:max(var(--left), (100% - 950px) / 2); max-height:calc(100% - var(--top) - var(--bottom)); overflow:auto; border-radius:20px; padding:clamp(14px,3vw,28px); background:linear-gradient(150deg,#203d3a,#091a1d 65%); }
+#interior-catalog { max-width:1180px; margin:var(--top) auto; margin-inline:max(var(--left), (100% - 1180px) / 2); max-height:calc(100% - var(--top) - var(--bottom)); overflow:auto; border-radius:20px; padding:clamp(14px,3vw,28px); background:linear-gradient(150deg,#203d3a,#091a1d 65%); }
 .interior-catalog-head,.interior-hud { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
 #dorra-interiors h2 { margin:2px 0 0; font:500 clamp(22px,4vw,36px)/1.08 var(--serif); color:var(--title); }
 #dorra-interiors .eyebrow { margin:0; }
 .interior-catalog-head .btn,.interior-buttons .btn,.interior-navigation .btn { min-height:40px; padding:6px 11px; white-space:nowrap; }
 .interior-disclosure { max-width:67ch; color:var(--muted); font-size:14px; }
-#interior-types { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr)); gap:8px; }
+#interior-types { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr)); gap:8px; align-content:start; }
+/* Карта здания: разрез и план этажа слева, список типов справа; на узком экране — друг под другом. */
+.interior-browser { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr); gap:14px; align-items:start; }
+.interior-map { position:sticky; top:0; z-index:1; min-width:0; background:#0e2426; border:1px solid var(--line-strong); border-radius:14px; padding:10px; }
+.interior-map-head { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.interior-map-head h3 { margin:0 auto 0 0; font:500 19px/1.2 var(--serif); color:var(--title); }
+.interior-map-head label { font-size:12px; color:var(--muted); }
+.interior-map-head select { min-height:36px; background:#10282b; color:var(--text); border:1px solid var(--line-strong); border-radius:7px; font:inherit; font-size:13px; padding:3px; }
+.interior-map-views { display:grid; grid-template-columns:58px minmax(0,1fr); gap:8px; }
+#interior-elevation,#interior-plan { display:block; width:100%; height:clamp(210px,27vw,330px); border-radius:9px; background:#0a1b1c; touch-action:manipulation; cursor:pointer; }
+.interior-map-legend { display:flex; flex-wrap:wrap; gap:3px 12px; margin:7px 0 0; font-size:11px; color:var(--muted); }
+.interior-map-legend i { display:inline-block; width:14px; height:9px; margin-right:5px; border-radius:2px; vertical-align:-1px; }
+.interior-map-legend .key-brochure { background:#779f91; border:1.5px solid #f2cf8f; }
+.interior-map-legend .key-spot { background:#779f91a0; border:1.5px dashed #d8e4df; }
+.interior-map-legend .key-sea { height:3px; vertical-align:2px; background:#79b8e2; }
+.interior-map-legend .key-marina { height:3px; vertical-align:2px; background:#7fcfa9; }
+.interior-map-foot { display:flex; align-items:center; gap:10px; margin-top:7px; }
+#interior-map-info { flex:1; min-width:0; min-height:2.5em; margin:0; font-size:13px; line-height:1.3; color:var(--text); }
+#interior-map-enter { min-height:40px; white-space:nowrap; }
+#interior-map-enter:disabled { opacity:.45; cursor:not-allowed; }
+.interior-type[aria-pressed="true"] { background:#2b4f48; border-color:#e3c184; box-shadow:inset 0 0 0 1px #e3c184; }
+@media (max-width:860px) {
+  .interior-browser { grid-template-columns:1fr; }
+  .interior-map { position:static; }
+  #interior-elevation,#interior-plan { height:clamp(190px,52vw,300px); }
+}
+@media (max-width:530px) {
+  .interior-map-views { grid-template-columns:40px minmax(0,1fr); gap:5px; }
+  .interior-map-foot { flex-wrap:wrap; }
+  #interior-map-enter { flex:1 1 100%; justify-content:center; }
+}
 .interior-type { min-width:0; text-align:left; border:1px solid var(--line-strong); border-radius:12px; background:#122b2c; padding:9px 11px 11px; }
 .interior-type:is(:hover,:focus-visible) { background:#264843; }
 .interior-type canvas { display:block; width:100%; height:38px; margin-bottom:6px; }
@@ -1751,12 +1781,29 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
       <div><p class="eyebrow">Dorra Bay · Dubai Marina Atlas</p><h2 id="interior-title">Прогулка по интерьерам</h2></div>
       <button type="button" class="btn btn-glass" data-interior="exit">К карте</button>
     </header>
-    <p class="interior-disclosure">Меблированные интерьеры по мотивам публичных типологий. Квартира встаёт к фасаду Dorra Bay на выбранном этаже: за окнами — 3D-модель Марины из атласа, солнце и время суток совпадают с атласом. Положение квартиры на этаже, планировка без чертежа и мебель условны.</p>
-    <div id="interior-types"></div>
+    <p class="interior-disclosure">Выберите этаж на разрезе и квартиру на плане или в списке, затем «Войти и пройтись». За окнами — 3D-модель Марины из атласа. Места семи типов взяты с мини-схем брошюры Cayan; остальные места, планировки без чертежа и мебель условны.</p>
+    <div class="interior-browser">
+      <section class="interior-map" aria-labelledby="interior-map-title">
+        <div class="interior-map-head">
+          <h3 id="interior-map-title">Карта здания</h3>
+          <label for="interior-map-level">Этаж</label><select id="interior-map-level"></select>
+        </div>
+        <div class="interior-map-views">
+          <canvas id="interior-elevation" role="img" aria-label="Разрез Dorra Bay по этажам: щёлкните этаж"></canvas>
+          <canvas id="interior-plan" role="img" aria-label="План выбранного этажа: щёлкните квартиру, двойной щелчок — войти"></canvas>
+        </div>
+        <p class="interior-map-legend"><span><i class="key-brochure"></i>место по брошюре</span><span><i class="key-spot"></i>место условное</span><span><i class="key-sea"></i>окна на море</span><span><i class="key-marina"></i>окна на марину</span></p>
+        <div class="interior-map-foot">
+          <p id="interior-map-info" aria-live="polite"></p>
+          <button type="button" id="interior-map-enter" class="btn btn-primary">Войти и пройтись</button>
+        </div>
+      </section>
+      <div id="interior-types" aria-label="Типы квартир"></div>
+    </div>
     <details id="interior-sources">
       <summary>Источники типологий</summary>
-      <p>У буквенных типов есть опубликованные схемы. Для пяти редких форматов открытые материалы подтверждают название или комнатность, а схема для прогулки придумана целиком. Этажи по брошюре указаны там, где лист проекта их называет; для остальных этаж выбран условно.</p>
-      <p><a target="_blank" rel="noopener noreferrer" href="https://www.cayan.net/projects/dorrabay/">Страница проекта Cayan</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.bayut.com/buildings/dorra-bay/">Справочник Bayut</a></p>
+      <p>Размеры комнат, площадь, этажи и место на этаже семи типов (1BR A, 1BR E, 2BR A, 2BR B, 2BR F, 3BR C, 3BR D) взяты с листов 15–21 брошюры Cayan. 1BR C и 2BR C — по опубликованным схемам Bayut и площадям из объявлений. Для дуплекса 3BR, садовой террасы, пентхауса, таунхауса и 4BR открытые материалы подтверждают формат и площадь, а планировка и место на этаже условны.</p>
+      <p><a target="_blank" rel="noopener noreferrer" href="https://www.cayan.net/projects/dorrabay/">Страница проекта Cayan</a> · <a target="_blank" rel="noopener noreferrer" href="https://d1ov4zfz2t2vta.cloudfront.net/storage/project_files/Dorra%20bay%20brochure.pdf">Брошюра Cayan, PDF</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.bayut.com/buildings/dorra-bay/">Справочник Bayut</a></p>
       <ul id="interior-source-list"></ul>
     </details>
   </section>
@@ -1765,7 +1812,7 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
     <header class="interior-hud glass">
       <div><p class="eyebrow">Условная планировка · вид из 3D-атласа</p><h2 id="interior-walk-title"></h2><p id="interior-evidence"></p></div>
       <div class="interior-buttons">
-        <button type="button" class="btn btn-glass" data-interior="catalog">Планировки</button>
+        <button type="button" class="btn btn-glass" data-interior="catalog">Выбор квартиры</button>
         <button type="button" class="btn btn-glass" data-interior="exit">К карте</button>
       </div>
     </header>
@@ -1780,7 +1827,7 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
         <p class="interior-desktop">WASD или стрелки — шаг · Shift — быстрее · перетаскивание — обзор · Q/E — поворот</p>
         <p class="interior-touch">Стрелки — шаг · жест по сцене — обзор</p>
         <div><label for="interior-level">Этаж</label><select id="interior-level"></select>
-        <label for="interior-side">Окна</label><select id="interior-side"><option value="canal">На канал</option><option value="city">На город</option></select></div>
+        <label for="interior-side">Окна</label><select id="interior-side"><option value="sea">На море</option><option value="marina">На марину</option></select></div>
         <div class="interior-light" role="group" aria-label="Время суток">
           <button type="button" class="btn btn-glass" data-interior-light="day" aria-pressed="false">День</button>
           <button type="button" class="btn btn-glass" data-interior-light="gold" aria-pressed="false" aria-label="Золотой час"><span class="interior-long">Золотой час</span><span class="interior-short" aria-hidden="true">Золото</span></button>
@@ -1794,6 +1841,6 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
   </section>
 </dialog>
 
-<script src="atlas.js?v=e18013b6fabb" defer></script>
+<script src="atlas.js?v=c177a85b77d4" defer></script>
 </body>
 </html>

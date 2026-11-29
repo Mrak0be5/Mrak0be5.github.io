@@ -3892,6 +3892,7 @@ window.buildMarinaDorra = function (group, site, ground, catalog) {
   for (const material of clipMaterials) { material.clippingPlanes = clipPlanes; material.clipIntersection = true; }
   const clipAxes = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(a => new T.Vector3(...a));
   group.userData.dorraGround = ground;
+  group.userData.dorraSolids = solids;
   group.userData.dorraClip = (matrix, b) => {
     if (!matrix) { for (const plane of clipPlanes) { plane.normal.set(0, 1, 0); plane.constant = 1e6; } return; }
     const normals = new T.Matrix3().getNormalMatrix(matrix), point = new T.Vector3();
@@ -8420,39 +8421,67 @@ function createMarinaBoat(scene, world, water) {
 ;
 'use strict';
 
+// Квартиры Dorra Bay. Для семи типов размеры комнат, площадь, уровни и место на этаже взяты из проектной
+// брошюры Cayan (листы 15–21, мини-схемы этажа). Для 1BR C и 2BR C — карточки Bayut и объявления.
+// Остальные форматы названы в брошюре без чертежей: раскладка условная, площадь — по известным сделкам.
+//
+// floors: [ширина, фасадный ряд, тыльный ряд]; комната — [тип, ширина вдоль фасада, глубина, подпись?].
+// bay: [комнаты, форма, глубина]; формы: rect — прямоугольник, tri — треугольник (сужается вправо),
+//   band — длинный балкон, garden и pent — открытые террасы.
+// spot: середина квартиры на дуге корпуса: t — доля от юго-западного (0) к северо-восточному (1) торцу, side — sea | marina;
+//   known — место снято с мини-схемы этажа в брошюре; line — этаж, чья линия фасада берётся (у подиума своих окон нет);
+//   court — квартира у двора над подиумом. Угловые квартиры прижимаются к торцу.
 const DORRA_BROCHURE='https://d1ov4zfz2t2vta.cloudfront.net/storage/project_files/Dorra%20bay%20brochure.pdf';
 const DORRA_INTERIORS=[
-  {id:'1a',at:[2, 19, 2],typical:'уровень 2',name:'1BR A',note:'Угловой балкон и вытянутая гостиная',source:33563,bay:[['L','angle']],floors:[
-    [10,[['L',5.5,6.8],['B',4.5,4.8]],[['K',3.5,3.5],['W',2.6,2.9],['U',2.3,2.9]]]]},
-  {id:'1c',at:[2, 19, 8],typical:null,name:'1BR C',note:'Открытая кухня и два санузла',source:57751,bay:[['O','wide']],floors:[
-    [11,[['B',4.3,4.6],['O',6.7,5.7]],[['W',2.9,3],['W',2.6,2.8],['U',3,3.6]]]]},
-  {id:'1e',at:[2, 19, 2],typical:'уровень 2',name:'1BR E',note:'Компактный прямоугольный контур',source:1666,bay:[['L','rect']],floors:[
-    [9,[['L',5,4.7],['B',4,4.7]],[['K',4,3],['W',2.7,3],['T',2.3,3]]]]},
-  {id:'2a',at:[2, 19, 5],typical:'уровни 5–6',name:'2BR A',note:'Угловой балкон и вспомогательная комната',source:33562,bay:[['L','angle']],floors:[
-    [15,[['B',4,4.6],['B',4,5.1],['L',7,6.2]],[['W',2.6,3],['W',2.6,3],['T',2,2.6],['U',3,3.3],['K',4.8,4.0]]]]},
-  {id:'2b',at:[5, 21, 17],typical:'уровни 17–18',name:'2BR B · дуплекс',note:'Двусветная гостиная и семейная зона наверху',source:1670,bay:[['L','wide']],floors:[
-    [14.4,[['L',6.4,5.8],['K',4.8,4.6],['U',3.2,3.8]],[['T',2.6,3],['D',5.8,4.4]]],
-    [14.4,[['V',6.4,5.8],['B',4.2,4.6],['B',3.8,4.6]],[['F',4.8,4.4],['W',3,3.4],['W',3.2,3.8]]]]},
-  {id:'2c',at:[2, 19, 7],typical:null,name:'2BR C',note:'Две спальни, три санузла и балкон у столовой',source:36423,bay:[['O','rect']],floors:[
-    [14,[['B',3.8,5.4],['O',6.4,4.9],['B',3.8,5.4]],[['W',2.8,3.2],['U',3.7,3.6],['T',2.5,2.7],['W',2.8,3.2]]]]},
-  {id:'2f',at:[2, 19, 10],typical:'уровни 9–12',name:'2BR F',note:'Два отдельных балкона у семейной зоны',source:1667,bay:[['O','split']],floors:[
-    [16,[['B',4.2,4.6],['O',7.6,6.2],['B',4.2,4.6]],[['W',3,3.3],['T',2.6,3],['U',2.7,3],['W',3,3.3]]]]},
-  {id:'3c',at:[2, 19, 11],typical:'уровни 9–12',name:'3BR C',note:'Два разнесённых балкона разной формы',source:1668,bay:[['L','angle'],['B2','rect']],floors:[
-    [18.8,[['L',7,6.4],['B',4,4.6],['B',3.8,4.6],['B',4,5.3]],[['K',4.8,4],['W',3,3.6],['U',3,3.3],['T',2.2,2.9],['W',3,3.4]]]]},
-  {id:'3d',at:[2, 19, 12],typical:'уровни 9–12',name:'3BR D',note:'Единый длинный балкон вдоль спален',source:1669,bay:[['B1+B2+B3','wide']],floors:[
-    [19.3,[['B',4.1,5.1],['B',3.8,5.1],['B',4,5.1],['O',7.4,6.4]],[['W',2.8,3],['T',2.2,3],['W',2.8,3.2],['K',4.8,3.9]]]]},
-  {id:'3du',at:[5, 21, 14],typical:null,name:'3BR · дуплекс',note:'Спальня внизу и две наверху',source:DORRA_BROCHURE+'#page=10',bay:[['O','angle']],floors:[
-    [16.4,[['O',7.4,5.8],['B',4.8,5.4],['U',4.2,3.6]],[['W',2.8,3],['D',5.8,4.2]]],
-    [16.4,[['V',7.4,5.8],['B',4.8,5.4],['B',4.2,4.8]],[['F',6.8,4.6],['W',3.2,3.5],['W',3.2,3.5]]]]},
-  {id:'garden',at:[3, 4, 3],typical:null,name:'3BR · садовая терраса',note:'Сад вдоль гостиной и двух спален',source:DORRA_BROCHURE+'#page=10',bay:[['B1+O+B2','garden']],floors:[
-    [22.2,[['B',4.3,5.1],['O',8.8,5.1],['B',4.5,5.1],['B',4.6,5.4]],[['U',3,3.5],['W',3.3,3.6],['W',3.1,3.8],['T',2.5,2.8]]]]},
-  {id:'pent',at:[20, 22, 21],typical:null,name:'Пентхаус',note:'Один демонстрационный уровень и угловая терраса',source:'https://www.cayan.net/projects/dorrabay/',bay:[['O','pent'],['B2','rect']],floors:[
-    [21.3,[['O',9,7.2],['B',4.3,5.3],['B',4,5.8],['B',4,4.9]],[['D',6.1,4.9],['U',2.9,3.6],['W',3.4,3.7],['W',3.4,3.7],['T',2.5,2.8]]]]},
-  {id:'villa',at:[3, 3, 3],typical:null,name:'Таунхаус / дуплекс-вилла',note:'Садовая терраса, столовая и лестница',source:DORRA_BROCHURE+'#page=14',bay:[['L','garden']],floors:[
+  {id:'1a',name:'1BR A',note:'Треугольный балкон у торца, закрытая кухня',source:33563,sheet:15,area:94,areaSource:'брошюра',
+    at:[2,2,2],typical:'уровень 02',spot:{t:.95,side:'sea',known:true},hall:1.5,bay:[['L','tri',3.9]],floors:[
+    [7.6,[['L',4.0,6.55,'Гостиная-столовая'],['B',3.6,3.7]],[['K',2.35,3.5],['W',2.4,2.6],['T',1.5,2.0],['U',1.35,1.6,'Прачечная']]]]},
+  {id:'1c',name:'1BR C',note:'Два санузла, большой балкон, вид на JBR',source:57751,area:91,areaSource:'объявления Bayut, 979 ft²',
+    at:[5,19,8],typical:null,spot:{t:.4,side:'sea'},hall:1.5,bay:[['O+B1','band',2.0]],floors:[
+    [9.4,[['O',5.6,6.0],['B',3.8,4.2]],[['W',2.6,2.6],['T',1.6,2.0],['U',1.8,1.8,'Прачечная']]]]},
+  {id:'1e',name:'1BR E',note:'Компактная, балкон перед спальней',source:1666,sheet:16,area:65,areaSource:'брошюра',
+    at:[2,2,2],typical:'уровень 02',spot:{t:.85,side:'marina',known:true,court:true,line:5},hall:1.3,bay:[['B1','rect',2.4]],floors:[
+    [6.5,[['L',3.25,5.05,'Гостиная-столовая'],['B',3.25,3.85]],[['K',2.1,3.35],['W',2.2,2.6],['T',1.4,1.8]]]]},
+  {id:'2a',name:'2BR A',note:'Угловая у торца, комната для помощника, три санузла',source:33562,sheet:17,area:152,areaSource:'брошюра',
+    at:[5,6,5],typical:'уровни 05–06',spot:{t:.04,side:'sea',known:true},hall:1.4,bay:[['B1','tri',3.9]],floors:[
+    [16.5,[['B',4.9,4.65,'Главная спальня'],['B',3.3,5.0,'Спальня 2'],['L',8.3,6.5,'Гостиная-столовая']],
+      [['K',3.4,2.85],['U',2.2,2.5,'Комната для помощника'],['W',2.4,2.4],['W',2.2,2.4],['W',1.8,2.2],['T',1.5,1.8]]]]},
+  {id:'2b',name:'2BR B · дуплекс',note:'Винтовая лестница, спальни на верхнем уровне',source:1670,sheet:21,area:139,areaSource:'брошюра',
+    at:[17,17,17],typical:'уровни 17–18',spot:{t:.66,side:'marina',known:true},hall:2.6,stair:'spiral',bay:[['L','rect',2.2]],floors:[
+    [6.4,[['L',6.4,5.0,'Гостиная-столовая']],[['U',1.4,1.6,'Прачечная'],['K',2.25,3.8],['T',1.5,1.9]]],
+    [6.4,[['B',3.2,4.7,'Главная спальня'],['B',3.2,4.2,'Спальня 2']],[['F',3.1,3.5],['W',1.65,2.6],['W',1.65,2.6]]]]},
+  {id:'2c',name:'2BR C',note:'Три санузла, балкон у гостиной',source:36423,area:135,areaSource:'объявления Bayut, 1 443–1 468 ft²',
+    at:[5,19,10],typical:null,spot:{t:.4,side:'marina'},hall:1.5,bay:[['O','rect',2.0]],floors:[
+    [14,[['B',3.8,5.0],['O',6.4,5.6],['B',3.8,5.0]],[['W',2.6,2.6],['U',2.2,2.4,'Комната для помощника'],['T',1.6,2.0],['W',2.4,2.6],['W',2.2,2.4]]]]},
+  {id:'2f',name:'2BR F',note:'Два балкона: у гостиной и у второй спальни',source:1667,sheet:18,area:131,areaSource:'брошюра',
+    at:[9,12,10],typical:'уровни 09–12',spot:{t:.66,side:'marina',known:true},hall:1.5,bay:[['L','rect',3.31],['B2','rect',2.65]],floors:[
+    [13.4,[['B',3.4,5.9,'Главная спальня'],['B',3.4,3.8,'Спальня 2'],['L',6.6,3.8,'Гостиная-столовая']],
+      [['K',4.0,3.0],['W',2.4,2.5],['W',2.2,2.5],['T',1.5,1.8],['U',1.4,1.6,'Прачечная']]]]},
+  {id:'3c',name:'3BR C',note:'Угловая у торца, два балкона разной формы',source:1668,sheet:19,area:176,areaSource:'брошюра',
+    at:[9,12,11],typical:'уровни 09–12',spot:{t:.93,side:'sea',known:true},hall:1.5,bay:[['L','rect',2.2],['B2','tri',3.9]],floors:[
+    [21.2,[['L',8.2,6.0,'Гостиная-столовая'],['B',4.0,3.6,'Спальня 2'],['B',4.0,4.65,'Главная спальня'],['B',5.0,3.2,'Спальня 3']],
+      [['K',2.55,2.6],['U',2.2,2.4,'Комната для помощника'],['W',2.4,2.4],['W',2.4,2.4],['W',2.0,2.2],['T',1.5,1.8],['U',1.4,1.6,'Прачечная']]]]},
+  {id:'3d',name:'3BR D',note:'Балкон 13 м вдоль трёх спален',source:1669,sheet:20,area:165,areaSource:'брошюра',
+    at:[9,12,12],typical:'уровни 09–12',spot:{t:.62,side:'sea',known:true},hall:1.5,bay:[['B1+B2+B3','band',2.9]],floors:[
+    [16.1,[['L',4.1,6.6,'Гостиная-столовая'],['B',4.0,3.5,'Спальня 3'],['B',4.0,4.6,'Спальня 2'],['B',4.0,4.55,'Главная спальня']],
+      [['K',3.54,2.2],['U',2.0,2.4,'Комната для помощника'],['W',2.4,2.6],['W',2.4,2.6],['T',1.4,1.8],['T',1.4,1.8]]]]},
+  {id:'3du',name:'3BR · дуплекс',note:'Спальня внизу, две наверху',source:DORRA_BROCHURE+'#page=10',area:195,areaSource:'объявление, 2 100 ft²',
+    at:[5,18,14],typical:null,spot:{t:.3,side:'marina'},hall:3.6,bay:[['O','rect',2.2]],floors:[
+    [10.6,[['O',6.6,5.4],['B',4.0,4.6]],[['W',2.4,2.6],['U',2.2,2.4,'Комната для помощника'],['T',1.5,1.8]]],
+    [10.6,[['B',4.0,4.6,'Главная спальня'],['B',3.4,4.6],['F',3.2,4.4]],[['W',2.4,2.6],['W',2.2,2.4]]]]},
+  {id:'garden',name:'3BR · садовая терраса',note:'Сад вдоль гостиной и двух спален',source:DORRA_BROCHURE+'#page=10',area:null,areaSource:null,
+    at:[4,4,4],typical:null,spot:{t:.3,side:'marina',line:5},hall:1.5,bay:[['B1+O+B2','garden',4.5]],floors:[
+    [22.2,[['B',4.3,5.1],['O',8.8,5.1],['B',4.5,5.1],['B',4.6,5.4]],[['U',3,3.5,'Комната для помощника'],['W',3.3,3.6],['W',3.1,3.8],['T',2.5,2.8]]]]},
+  {id:'pent',name:'Пентхаус',note:'Один уровень с угловой террасой',source:'https://www.cayan.net/projects/dorrabay/',area:317,areaSource:'объявление Property Finder, 3 413 ft²',
+    at:[20,22,21],typical:null,spot:{t:.5,side:'sea'},hall:2.2,bay:[['O','pent',3.7],['B2','rect',1.75]],floors:[
+    [21.3,[['O',9,7.2],['B',4.3,5.3],['B',4,5.8],['B',4,4.9]],[['D',6.1,4.9],['U',2.9,3.6,'Комната для помощника'],['W',3.4,3.7],['W',3.4,3.7],['T',2.5,2.8]]]]},
+  {id:'villa',name:'Таунхаус / дуплекс-вилла',note:'Летний таунхаус у марины с террасой',source:DORRA_BROCHURE+'#page=6',area:null,areaSource:null,
+    at:[2,2,2],typical:'ряд таунхаусов на подиуме, уровень 02',spot:{podium:true,side:'marina'},hall:3.6,bay:[['L','garden',4.5]],floors:[
     [12.2,[['L',6.4,5.5],['D',5.8,4.6]],[['K',4.8,4.2],['T',2.5,3],['U',3.4,3.6]]],
-    [12.2,[['B',4,5.5],['B',4.2,4.6],['B',4,4.6]],[['F',5.8,4.9],['W',3,3.4],['W',3.4,3.4]]]]},
-  {id:'4',at:[2, 19, 15],typical:null,name:'4BR',note:'Четыре спальни, два крыла и широкая терраса',source:'https://www.propertyindex.ae/dubai/dubai-marina-dorra-bay',bay:[['O+B2','wide']],floors:[
-    [25.5,[['B',4.1,5.8],['O',8,5.9],['B',4.5,5.9],['B',4.4,4.8],['B',4.5,5.5]],[['W',2.9,3.4],['W',2.9,3.4],['W',3,3.6],['U',3.6,4.0],['T',2.5,3]]]]}
+    [12.2,[['B',4,5.5,'Главная спальня'],['B',4.2,4.6],['B',4,4.6]],[['F',5.8,4.9],['W',3,3.4],['W',3.4,3.4]]]]},
+  {id:'4',name:'4BR',note:'Четыре спальни, широкая терраса',source:'https://www.propertyfinder.ae/en/transactions/sold/dubai/4-bedroom-apartments-dubai-marina-dorra-bay',
+    area:236,areaSource:'сделка DLD, 2 541 ft²',at:[5,19,15],typical:null,spot:{t:.35,side:'sea'},hall:1.6,bay:[['O+B2','band',2.0]],floors:[
+    [24.5,[['B',4.1,5.5],['O',7.6,5.6],['B',4.3,5.5],['B',4.2,4.8],['B',4.3,5.2]],[['W',2.8,3.2],['W',2.8,3.2],['W',2.8,3.4],['U',3.2,3.6,'Комната для помощника'],['T',1.6,2.0]]]]}
 ];
 
 ;
@@ -8480,7 +8509,7 @@ function dorraRoundedBox(T,w,h,d,r,segments=2){
 function buildDorraInterior(T,plan,textures={},options={}){
   const scene=new T.Scene(),root=new T.Group();scene.add(root);
   const rooms=[],floors=[],obstacles=[],lamps=[];
-  const stage=DORRA_STAGE,wall=.16,radius=.23,duplex=plan.floors.length===2,gallery=duplex?3.6:2.2;
+  const stage=DORRA_STAGE,wall=.16,radius=.23,duplex=plan.floors.length===2,gallery=plan.hall??(duplex?3.6:2.2),spiral=plan.stair==='spiral';
   const names={L:'Гостиная',O:'Гостиная с кухней',B:'Спальня',K:'Кухня',W:'Ванная',T:'Гостевой санузел',
     U:'Вспомогательная комната',D:'Столовая',F:'Семейная гостиная'};
   const accents=[0x5d8077,0x58778a,0x9c6a50,0x7a7f5a,0x55707a,0x80697f,0x4a6d68];
@@ -8568,6 +8597,8 @@ function buildDorraInterior(T,plan,textures={},options={}){
   }
   function lamp(x,y,z,area,always=false){lamps.push({x,y,z,area,always});}
   const skylights=[],fronts=[];
+  // Винтовая лестница 2BR B: в торце холла, полный оборот на высоту этажа, выход наверху над входом.
+  const spiralAt=width=>({R:.8,cx:width-.95,cz:gallery/2});
 
   function furnish(rm,tall){
     const {x1,x2,y,front,outer,type}=rm,w=x2-x1,d=Math.abs(rm.z2-rm.z1),s=front?1:-1,ceil=(tall?stage*2:stage)-.315;
@@ -8627,11 +8658,21 @@ function buildDorraInterior(T,plan,textures={},options={}){
       box(ax,y+1.62,Z(v),.05,size*.7,size*.98,M.walnut);
       box(ax+.029,y+1.62,Z(v),.012,size*.64,size*.92,M.art,false);
     }
-    if('LOF'.includes(type)){
+    if(type==='F'&&w<4.2){
+      for(const k of [0,1]){
+        const av=d*.38+k*.95;
+        part(.55,av,.06,.8,.36,.82,M.fabric,.06);part(.2,av,.4,.12,.5,.82,M.fabric,.05);
+        solid(.55,av,.82,.84,.8);
+      }
+      part(w-.25,d*.55,0,.42,.5,Math.min(1.8,d-1.4),M.walnut,.01);part(w-.13,d*.55,1.05,.05,.62,1.05,M.screen);
+      solid(w-.25,d*.55,.42,Math.min(1.8,d-1.4),.5);rug(w*.45,d*.55,1.6,1.9);
+      downlights(2);lamp(X(w*.5),y+2.7,Z(d*.5),w*d);
+    }else if('LOF'.includes(type)){
       const len=Math.min(2.6,w-1.45),su=.38+len/2,sv=Math.min(2.4,d-.9);
       rug(su+.1,sv-.95,Math.min(3.3,w-.7),2.4);
-      sofa(su,sv,len);coffee(su,Math.max(.95,sv-1.25));
-      plant(X(w-.5),y,Z(.6));
+      sofa(su,sv,len);
+      if(w>=4.6)coffee(su,Math.max(.95,sv-1.25));
+      if(w>=4.5)plant(X(w-.5),y,Z(.6));
       art(d*.52);
       cyl(X(.2),y+.75,Z(sv),.015,.015,1.5,M.dark,8);cyl(X(.2),y+1.55,Z(sv),.12,.17,.26,glow,20);cyl(X(.2),y+.012,Z(sv),.13,.13,.024,M.dark,16);
       lamp(X(.2),y+1.5,Z(sv),1);
@@ -8641,7 +8682,7 @@ function buildDorraInterior(T,plan,textures={},options={}){
         part(w-.17,cv,1.48,.34,.7,run,M.lacquer,.01);
         part(w-.44,cv-run/2+.45,.935,.5,.012,.42,M.dark);
         cyl(X(w-.6),y+1.06,Z(cv+.3),.012,.012,.26,M.steel,8);
-        dining(w-1.8,2.45,1.3);
+        if(w>=6.4)dining(w-1.8,2.45,1.3);
       }else if(type==='F'){
         part(w-.25,d*.55,.0,.42,.5,Math.min(2.2,d-1.5),M.walnut,.01);
         part(w-.13,d*.55,1.05,.05,.72,1.25,M.screen);
@@ -8667,16 +8708,19 @@ function buildDorraInterior(T,plan,textures={},options={}){
         solid(.33,nv,.4,.38,.55);
       }
       rug(.18+bl*.6,bv,1.5,bw+1.2);
-      const robe=Math.min(2.3,d-1.6);
-      part(w-.33,d-.2-robe/2,.0,.6,2.4,robe,M.lacquer,.01);
-      for(let i=1;i<3;i++)box(X(w-.63),y+1.2,Z(d-.2-robe*i/3),.012,2.2,.012,M.dark);
-      solid(w-.33,d-.2-robe/2,.6,robe,2.4);
+      // В узкой спальне шкаф перекрыл бы проход к окну и балкону.
+      if(w>=3.7){
+        const robe=Math.min(2.3,d-1.6);
+        part(w-.33,d-.2-robe/2,.0,.6,2.4,robe,M.lacquer,.01);
+        for(let i=1;i<3;i++)box(X(w-.63),y+1.2,Z(d-.2-robe*i/3),.012,2.2,.012,M.dark);
+        solid(w-.33,d-.2-robe/2,.6,robe,2.4);
+      }
       downlights(2);lamp(X(w*.5),y+2.7,Z(d*.5),w*d);
     }else if(type==='K'){
       cabinet(w/2,.4,w-.2,.9,.64);
       part(w/2,.4,.935,.6,.012,.45,M.dark);
       cyl(X(w*.3),y+1.06,Z(.22),.012,.012,.26,M.steel,8);
-      part(.42,1.6,0,.66,2.25,1.3,M.lacquer,.01);box(X(.76),y+1.15,Z(1.6),.01,2.1,.012,M.dark);solid(.42,1.6,.66,1.3,2.25);
+      if(d>=2.9){part(.42,1.6,0,.66,2.25,1.3,M.lacquer,.01);box(X(.76),y+1.15,Z(1.6),.01,2.1,.012,M.dark);solid(.42,1.6,.66,1.3,2.25);}
       if(w>=4.6&&d>=3.9){
         const iw=Math.min(2,w-2.7);
         cabinet(w/2,d*.52,iw,.92,.9);
@@ -8690,6 +8734,18 @@ function buildDorraInterior(T,plan,textures={},options={}){
       clad(X(w/2),Z(.09),[w-.18,.02]);
       clad(X(.09),Z(d/2),[.02,d-.18]);clad(X(w-.09),Z(d/2),[.02,d-.18]);
       const vv=type==='W'?1.52:.75,tv=type==='W'?1.4:.62;
+      if(w<2||d<2.2){
+        const bv=type==='W'?1.25:d*.6,ty=type==='W'?1.25:.33,tu=type==='W'?.42:w/2;
+        if(type==='W'){
+          part(w/2,.5,0,w-.2,.05,.84,M.wet,.02);box(X(w/2),y+1.05,Z(.95),w-.3,1.9,.012,M.glass,false);
+          cyl(X(w/2),y+2.05,Z(.3),.1,.1,.02,M.steel,14);
+        }
+        part(tu,ty,0,.38,.42,.52,M.white,.12);part(tu,type==='W'?ty:.12,.4,type==='W'?.16:.42,.38,type==='W'?.42:.16,M.white,.04);
+        solid(tu,ty,.44,.6,.72);
+        part(w-.22,bv,.78,.36,.12,.42,M.white,.04);cyl(X(w-.08),y+.98,Z(bv),.012,.012,.16,M.steel,8);
+        box(X(w-.11),y+1.55,Z(bv),.012,.7,.6,M.mirror,false);solid(w-.22,bv,.36,.42,.9);
+        lamp(X(w*.5),y+2.5,Z(d*.5),2);
+      }else{
       cabinet(w-.38,vv,.56,.62,.95);
       part(w-.4,vv,.66,.4,.12,.6,M.white,.04);
       cyl(X(w-.16),y+.86,Z(vv),.012,.012,.2,M.steel,8);
@@ -8707,10 +8763,21 @@ function buildDorraInterior(T,plan,textures={},options={}){
         soft(X(w-.06),y+1.0,Z(Math.min(d-.6,vv+1.1)),.06,.5,.42,.03,M.linen);
       }else plant(X(w-.35),y,Z(d-.42),.65);
       lamp(X(w*.5),y+2.5,Z(d*.5),2);
+      }
     }else if(type==='D'){
       dining(w/2,1.75,1.75);
       part(.25,d*.55,0,.42,.82,Math.min(2,d-1.6),M.walnut,.01);solid(.25,d*.55,.42,Math.min(2,d-1.6),.85);
       art(d*.55,1.0);
+    }else if(rm.label?.includes('помощник')){
+      const bl=Math.min(1.95,w-.18);
+      part(.09+bl/2,.55,.0,bl,.34,.92,M.walnut,.02);part(.09+bl/2,.55,.34,bl-.04,.18,.88,M.white,.05);
+      soft(X(.32),y+.6,Z(.55),.3,.12,.55,.05,M.white);part(.2+bl/2,.55,.52,bl-.5,.06,.94,M.linen,.03);
+      solid(.09+bl/2,.55,bl+.04,.96,.6);
+      if(w>=2.1&&d>=2.3){part(w-.32,d-.95,0,.55,2.0,.9,M.lacquer,.01);solid(w-.32,d-.95,.55,.9,2.0);}
+      lamp(X(w*.5),y+2.5,Z(d*.5),2);
+    }else if(w<2.2||d<2.2){
+      for(const k of [0,1]){part(w/2,.38,k*.87,.6,.85,.6,M.white,.03);cyl(X(w/2),y+.45+k*.87,Z(.69),.16,.16,.02,M.dark,24).rotation.x=Math.PI/2;}
+      solid(w/2,.38,.6,.6,1.75);lamp(X(w*.5),y+2.5,Z(d*.5),2);
     }else{
       cabinet(w-.42,.42,.66,.88,.64);
       part(w-.42,.42,.92,.6,.85,.6,M.white,.03);
@@ -8768,96 +8835,94 @@ function buildDorraInterior(T,plan,textures={},options={}){
     skylights.push({x:(x1+x2)/2,y,z,w:x2-x1,d:Math.abs(room.z2-room.z1),inward});
   }
 
-  function terrace(list,kind){
-    const {y,outer:z}=list[0],x1=list[0].x1,x2=list.at(-1).x2,w=x2-x1;
-    const ranges=kind==='split'?[[x1+.2,x1+w*.46],[x1+w*.54,x2-.2]]:[[x1+.13,x2-.13]];
-    const depth=({angle:2.45,rect:1.75,wide:2.3,split:2.0,garden:4.5,pent:3.7})[kind];
+  // Балкон по данным планировки: rect и band — прямоугольник заданной глубины, tri — треугольник
+  // (глубина слева, к правому краю сходится), garden и pent — открытые террасы без балкона сверху.
+  function terrace(list,kind,depth){
+    const {y,outer:z}=list[0],l=list[0].x1+.13,r=list.at(-1).x2-.13;
     const open=kind==='garden'||kind==='pent';
-    for(const [l,r] of ranges){
-      const leftZ=z-depth,rightZ=z-(kind==='angle'?1.05:kind==='pent'?2.35:depth);
-      const back=x=>leftZ+(rightZ-leftZ)*(x-l)/(r-l);
-      const shape=new T.Shape();
-      shape.moveTo(l,-z);shape.lineTo(l,-leftZ);shape.lineTo(r,-rightZ);shape.lineTo(r,-z);shape.closePath();
-      const geometry=new T.ExtrudeGeometry(shape,{depth:.2,bevelEnabled:false});
-      const floor=mesh(geometry,M.deck,0,y-.2,0);floor.rotation.x=-Math.PI/2;floor.castShadow=false;
-      if(!open){
-        const soffit=mesh(geometry,M.shade,0,y+stage-.2,0);soffit.rotation.x=-Math.PI/2;soffit.receiveShadow=false;
-      }
-      fronts.push(Math.min(leftZ,rightZ));
-      floors.push((x,zz)=>x>=l+.09&&x<=r-.09&&zz<=z+.001&&zz>=back(x)+radius?y:null);
-      rail(l,z,l,leftZ,y);rail(l,leftZ,r,rightZ,y);rail(r,rightZ,r,z,y);
-      block(l-.04,l+.04,leftZ,z,y,y+1.12);block(r-.04,r+.04,rightZ,z,y,y+1.12);
-      for(const room of list){
-        const a=Math.max(l,room.x1),b=Math.min(r,room.x2);
-        if(b-a>=1.65)room.openings.push(a+(b-a)*.58);
-      }
-      const doors=list.flatMap(room=>room.openings).filter(x=>x>l&&x<r);
-      const label=kind==='garden'?'Садовая терраса':kind==='pent'?'Угловая терраса':'Балкон';
-      const count=rooms.filter(rm=>rm.name.startsWith(label)).length;
-      rooms.push({name:label+(count?' '+(count+1):''),x:doors[0],z:z-.70,y,yaw:0,type:'outside',outer:z});
-      const taken=[];
-      const free=(a,b)=>a>=l+.1&&b<=r-.1&&doors.every(x=>x<a-.8||x>b+.8)&&taken.every(([c,e])=>b<c-.3||a>e+.3);
-      const spot=width=>{const s=[[l+.15,l+.15+width],[r-.15-width,r-.15]].find(([a,b])=>free(a,b));if(s)taken.push(s);return s;};
-      const deep=Math.min(depth,kind==='angle'?1.05:depth);
-      if(deep>=2.25){
-        const place=spot(1.7);
-        if(place){
-          const [a]=place;
-          for(const k of [0,1]){
-            const cx=a+.42+k*.86,cz=back(cx)+1.12;
-            soft(cx,y+.2,cz+.12,.62,.16,1.5,.05,M.lacquer);
-            soft(cx,y+.42,cz+.62,.62,.42,.44,.08,M.lacquer).rotation.x=.55;
-            soft(cx,y+.32,cz+.05,.56,.08,1.25,.04,M.linen);
-            block(cx-.33,cx+.33,cz-.86,cz+.88,y,y+.6);
-          }
-        }
-      }else if(depth>=1.7){
-        const place=spot(1.3);
-        if(place){
-          const cx=(place[0]+place[1])/2,cz=back(cx)+.62;
-          cyl(cx,y+.72,cz,.32,.32,.035,M.lacquer,24);cyl(cx,y+.36,cz,.03,.03,.72,M.dark,8);cyl(cx,y+.02,cz,.2,.2,.04,M.dark,16);
-          for(const side of [-1,1]){
-            soft(cx+side*.52,y+.45,cz,.42,.05,.42,.02,M.fabric);
-            soft(cx+side*.72,y+.68,cz,.05,.42,.42,.02,M.frame);
-            for(const a of [-1,1])for(const b of [-1,1])cyl(cx+side*.52+a*.17,y+.22,cz+b*.17,.012,.012,.44,M.dark,6);
-          }
-          block(cx-.95,cx+.95,cz-.35,cz+.35,y,y+.8);
-        }
-      }
-      if(depth>2.3){
-        if(open){
-          const sofaPlace=spot(2.4);
-          if(sofaPlace){
-            const sx=(sofaPlace[0]+sofaPlace[1])/2,sz=z-.62;
-            soft(sx,y+.22,sz,2.2,.3,.9,.06,M.lacquer);soft(sx,y+.43,sz-.05,2.0,.12,.74,.05,M.linen);
-            soft(sx,y+.62,sz+.33,2.0,.42,.18,.07,M.linen);
-            soft(sx,y+.18,sz-1.1,1.0,.36,.6,.04,M.walnut);
-            block(sx-1.1,sx+1.1,sz-1.42,sz+.45,y,y+.6);
-          }
-          for(let x=l+1.2;x<r-.6;x+=2.6)if(back(x)<z-2.2&&free(x-.4,x+.4)&&doors.every(d=>Math.abs(d-x)>2.3))tree(x,y,back(x)+.55);
-        }
-        const corner=spot(.5);
-        if(corner)plant((corner[0]+corner[1])/2,y,back((corner[0]+corner[1])/2)+.45,1.2);
-      }
-      lamp((l+r)/2,y+2.4,(z+back((l+r)/2))/2,1);
+    const leftZ=z-depth,rightZ=z-(kind==='tri'?.45:kind==='pent'?depth*.64:depth);
+    const back=x=>leftZ+(rightZ-leftZ)*(x-l)/(r-l),deepAt=x=>z-back(x);
+    const shape=new T.Shape();
+    shape.moveTo(l,-z);shape.lineTo(l,-leftZ);shape.lineTo(r,-rightZ);shape.lineTo(r,-z);shape.closePath();
+    const geometry=new T.ExtrudeGeometry(shape,{depth:.2,bevelEnabled:false});
+    const floor=mesh(geometry,M.deck,0,y-.2,0);floor.rotation.x=-Math.PI/2;floor.castShadow=false;
+    if(!open){const soffit=mesh(geometry,M.shade,0,y+stage-.2,0);soffit.rotation.x=-Math.PI/2;soffit.receiveShadow=false;}
+    fronts.push(Math.min(leftZ,rightZ));
+    floors.push((x,zz)=>x>=l+.09&&x<=r-.09&&zz<=z+.001&&zz>=back(x)+radius?y:null);
+    rail(l,z,l,leftZ,y);rail(l,leftZ,r,rightZ,y);rail(r,rightZ,r,z,y);
+    block(l-.04,l+.04,leftZ,z,y,y+1.12);block(r-.04,r+.04,rightZ,z,y,y+1.12);
+    for(const room of list){
+      const a=Math.max(l,room.x1),b=Math.min(r,room.x2);
+      // На узком конце треугольного балкона выхода нет: дверь в той части, где глубина не меньше 1,3 м.
+      const usable=kind==='tri'?Math.min(b,l+(r-l)*(depth-1.3)/Math.max(.01,depth-.45)):b;
+      if(usable-a>=1.65)room.openings.push(a+(usable-a)*(kind==='tri'?.5:.58));
     }
+    const doors=list.flatMap(room=>room.openings).filter(x=>x>l&&x<r);
+    const label=kind==='garden'?'Садовая терраса':kind==='pent'?'Угловая терраса':'Балкон';
+    const count=rooms.filter(rm=>rm.name.startsWith(label)).length;
+    const exit=doors[0]??(l+r)/2;
+    rooms.push({name:label+(count?' '+(count+1):''),x:exit,z:z-Math.min(.7,deepAt(exit)*.5),y,yaw:0,type:'outside',outer:z});
+    const taken=[];
+    const free=(a,b,need)=>a>=l+.1&&b<=r-.1&&doors.every(x=>x<a-.8||x>b+.8)&&taken.every(([c,e])=>b<c-.3||a>e+.3)&&Math.min(deepAt(a),deepAt(b))>=need;
+    const spot=(width,need=0)=>{const s=[[l+.15,l+.15+width],[r-.15-width,r-.15]].find(([a,b])=>free(a,b,need));if(s)taken.push(s);return s;};
+    const lounge=spot(1.7,2.25);
+    if(lounge){
+      for(const k of [0,1]){
+        const cx=lounge[0]+.42+k*.86,cz=back(cx)+1.12;
+        soft(cx,y+.2,cz+.12,.62,.16,1.5,.05,M.lacquer);
+        soft(cx,y+.42,cz+.62,.62,.42,.44,.08,M.lacquer).rotation.x=.55;
+        soft(cx,y+.32,cz+.05,.56,.08,1.25,.04,M.linen);
+        block(cx-.33,cx+.33,cz-.86,cz+.88,y,y+.6);
+      }
+    }else{
+      const place=spot(1.3,1.7);
+      if(place){
+        const cx=(place[0]+place[1])/2,cz=back(cx)+.62;
+        cyl(cx,y+.72,cz,.32,.32,.035,M.lacquer,24);cyl(cx,y+.36,cz,.03,.03,.72,M.dark,8);cyl(cx,y+.02,cz,.2,.2,.04,M.dark,16);
+        for(const side of [-1,1]){
+          soft(cx+side*.52,y+.45,cz,.42,.05,.42,.02,M.fabric);
+          soft(cx+side*.72,y+.68,cz,.05,.42,.42,.02,M.frame);
+          for(const a of [-1,1])for(const b of [-1,1])cyl(cx+side*.52+a*.17,y+.22,cz+b*.17,.012,.012,.44,M.dark,6);
+        }
+        block(cx-.95,cx+.95,cz-.35,cz+.35,y,y+.8);
+      }
+    }
+    if(open){
+      const sofaPlace=spot(2.4,2.6);
+      if(sofaPlace){
+        const sx=(sofaPlace[0]+sofaPlace[1])/2,sz=z-.62;
+        soft(sx,y+.22,sz,2.2,.3,.9,.06,M.lacquer);soft(sx,y+.43,sz-.05,2.0,.12,.74,.05,M.linen);
+        soft(sx,y+.62,sz+.33,2.0,.42,.18,.07,M.linen);
+        soft(sx,y+.18,sz-1.1,1.0,.36,.6,.04,M.walnut);
+        block(sx-1.1,sx+1.1,sz-1.42,sz+.45,y,y+.6);
+      }
+      for(let x=l+1.2;x<r-.6;x+=2.6)if(back(x)<z-2.2&&free(x-.4,x+.4,2.2)&&doors.every(d=>Math.abs(d-x)>2.3))tree(x,y,back(x)+.55);
+    }
+    const corner=spot(.5,1.2);
+    if(corner)plant((corner[0]+corner[1])/2,y,back((corner[0]+corner[1])/2)+.45,1.2);
+    lamp((l+r)/2,y+2.4,(z+back((l+r)/2))/2,1);
   }
 
   const counts={},descriptors=[],total={};
   for(const [,north,south] of plan.floors)for(const [type] of [...north,...south])total[type]=(total[type]||0)+1;
   for(const [floorIndex,[width,north,south]] of plan.floors.entries()){
     const y=floorIndex*stage;
-    slab(0,width,0,gallery,y,M.oak);
+    if(spiral){
+      const {cx,cz,R}=spiralAt(width);
+      slab(0,cx-R,0,gallery,y,M.oak);slab(cx-R,width,0,cz-R,y,M.oak);slab(cx-R,width,cz+R,gallery,y,M.oak);slab(cx+R,width,cz-R,cz+R,y,M.oak);
+      if(!floorIndex)slab(cx-R,cx+R,cz-R,cz+R,y,M.oak,false);
+    }else slab(0,width,0,gallery,y,M.oak);
     if(floorIndex===0&&!duplex||floorIndex===1)slab(0,width,0,gallery,y+stage,M.ceiling,false);
     for(const side of [north,south]){
       const front=side===north;
       let x=0;
-      for(const [type,w,d] of side){
+      for(const [type,w,d,label] of side){
         const x1=x,x2=x+=w,z1=front?-d:gallery,z2=front?0:gallery+d,outer=front?z1:z2;
         counts[type]=(counts[type]||0)+1;
         const suffix=type==='B'&&total.B>1||type==='W'&&counts.W>1?' '+counts[type]:'';
-        const rm={x1,x2,z1,z2,y,type,front,outer,openings:[],key:type+(type==='B'?counts[type]:''),
-          name:names[type]+suffix,x:x1+w/2,z:front?-.75:gallery+.75,yaw:front?0:Math.PI};
+        const entry=Math.min(.75,Math.max(.55,d-1));
+        const rm={x1,x2,z1,z2,y,type,front,outer,openings:[],key:type+(type==='B'?counts[type]:''),label,
+          name:label||names[type]+suffix,x:x1+w/2,z:front?-entry:gallery+entry,yaw:front?0:Math.PI};
         if('LODF'.includes(type))rm.x=x1+w*.62;
         descriptors.push(rm);
         if(type!=='V')rooms.push(rm);
@@ -8865,7 +8930,7 @@ function buildDorraInterior(T,plan,textures={},options={}){
       line(x,front?0:gallery,width,front?0:gallery,y,stage-.18);
     }
     line(0,0,0,gallery,y,stage-.18);
-    if(!duplex)line(width,0,width,gallery,y,stage-.18);
+    if(!duplex||spiral)line(width,0,width,gallery,y,stage-.18);
     for(let k=1;k*2.4<width;k++)cyl(k*2.4,y+stage-.222,gallery/2,.06,.06,.02,M.lampOn,16);
     lamp(width*.3,y+2.6,gallery/2,1,true);
     rooms.push({name:duplex?(floorIndex?'Верхняя галерея':'Нижняя галерея'):'Галерея',x:width*.51,z:gallery*.55,y,yaw:-Math.PI/2,type:'gallery'});
@@ -8880,9 +8945,9 @@ function buildDorraInterior(T,plan,textures={},options={}){
       box(1.15,1.62,.09,.8,.9,.012,M.mirror,false);block(.65,1.65,.08,.42,0,.86);
     }
   }
-  for(const [pattern,kind] of plan.bay){
+  for(const [pattern,kind,depth] of plan.bay){
     const keys=pattern.split('+');
-    terrace(keys.map(key=>descriptors.find(r=>r.key===key&&r.y===0)),kind);
+    terrace(keys.map(key=>descriptors.find(r=>r.key===key&&r.y===0)),kind,depth);
   }
   for(const rm of descriptors){
     const {x1,x2,z1,z2,y,front,type,outer,openings}=rm;
@@ -8896,7 +8961,7 @@ function buildDorraInterior(T,plan,textures={},options={}){
     const hard='WTK'.includes(type);
     slab(x1,x2,z1,z2,y,hard?M.tile:M.oak);
     box((x1+x2)/2,y+height-.075,(z1+z2)/2,x2-x1,.12,z2-z1,M.ceiling);
-    const door=rm.x,doorW=type==='W'||type==='T'?1.04:1.26;
+    const door=rm.x,doorW=Math.min(type==='W'||type==='T'?1.04:1.26,x2-x1-.5);
     const l=door-doorW/2,r=door+doorW/2;
     const partitionHeight=stage-.18;
     line(x1,threshold,l,threshold,y,partitionHeight);
@@ -8932,7 +8997,31 @@ function buildDorraInterior(T,plan,textures={},options={}){
     furnish(rm,tall);
   }
   let stair=null;
-  if(duplex){
+  if(spiral){
+    const {R,cx,cz}=spiralAt(plan.floors[0][0]),a0=Math.PI,steps=18,pole=.08,span=Math.PI*2/steps;
+    const sector=new T.Shape();
+    sector.moveTo(pole,0);sector.absarc(0,0,R,0,span*1.06,false);sector.absarc(0,0,pole,span*1.06,0,true);
+    const tread=new T.ExtrudeGeometry(sector,{depth:.05,bevelEnabled:false,curveSegments:5});
+    for(let i=0;i<steps;i++){
+      const h=stage*(i+1)/steps,a=a0+span*i;
+      const step=mesh(tread,M.oakwood,cx,h-.05,cz);step.rotation.set(-Math.PI/2,-a-span*1.06,0,'YXZ');
+      const bx=cx+Math.cos(a+span*.5)*(R-.04),bz=cz+Math.sin(a+span*.5)*(R-.04);
+      cyl(bx,h+.45,bz,.01,.01,.9,M.steel,6);
+      const a2=a+span,hx=cx+Math.cos(a2)*(R-.04),hz=cz+Math.sin(a2)*(R-.04),px=bx,pz=bz;
+      const rail=cyl((px+hx)/2,h+.92+stage/steps/2,(pz+hz)/2,.022,.022,Math.hypot(hx-px,hz-pz,stage/steps)+.02,M.steel,8);
+      rail.lookAt(rail.position.clone().add(new T.Vector3(hx-px,stage/steps,hz-pz)));rail.rotateX(Math.PI/2);
+    }
+    cyl(cx,stage/2+.5,cz,pole,pole,stage+1,M.steel,16);
+    floors.push((x,z)=>{
+      const dx=x-cx,dz=z-cz,r=Math.hypot(dx,dz);
+      if(r<.22||r>R+.06)return null;
+      return stage*(((Math.atan2(dz,dx)-a0)%(Math.PI*2)+Math.PI*2)%(Math.PI*2))/(Math.PI*2);
+    });
+    // Ограждение проёма — визуальное: упасть нельзя и так, пол в проёме не продолжается.
+    for(const [x1,z1,x2,z2] of [[cx-R,cz-R,cx+R,cz-R],[cx-R,cz+R,cx+R,cz+R]])rail(x1,z1,x2,z2,stage);
+    for(const [label,y,yaw] of [['Лестница снизу',0,-Math.PI/2],['Лестница сверху',stage,-Math.PI/2]])
+      rooms.push({name:label,x:cx-R-.55,z:cz,y,yaw,type:'stairs'});
+  }else if(duplex){
     const x=plan.floors[0][0],run=5.75,end=x+run,land=1.55,e=end+land,half=1.65,top=stage*2,steps=20;
     for(let i=0;i<steps;i++){
       const h=stage*(i+1)/steps;
@@ -9044,6 +9133,7 @@ function buildDorraInterior(T,plan,textures={},options={}){
   // Из модели здания вырезается только объём квартиры с балконами: соседние квартиры, балкон этажа выше
   // и нижние этажи остаются в кадре как в настоящем доме. Перекрытие этажа выше не режется.
   const clip={...bounds,y2:plan.floors.length*stage-.25};
+  if(plan.spot?.court)clip.z1-=26;
   return {scene,root,rooms,start,walk,dispose,lights,spots,glow:M.lamp,glowOn:M.lampOn,shiny,bounds,clip,stage,
     anchor:{x:(bay[0].x1+bay.at(-1).x2)/2,z:bay[0].outer}};
 }
@@ -9060,21 +9150,163 @@ function createDorraWalk(T,renderer,atlas){
   const camera=new T.PerspectiveCamera(60,1,.05,9300),eye=1.62;
   const buttons=new Map(),keys=new Set(),held=new Map(),textures={};
   const player={x:0,y:0,z:0,yaw:0,pitch:0};
-  let model=null,lastType=null,pointer=null,eyeY=eye,level=0,side='canal',shadowDirty=true,reach=12,placement=null,zoom=1,pinch=0;
+  let model=null,lastType=null,pointer=null,eyeY=eye,level=0,side='marina',shadowDirty=true,reach=12,placement=null,zoom=1,pinch=0;
+  // Карта здания: выбранный тип, этаж и окна, выбранные щелчком (ключ — тип и этаж).
+  let mapPlan=DORRA_INTERIORS.find(p=>p.id==='3c')||DORRA_INTERIORS[0],mapLevel=mapPlan.at[2],hover=null;
+  const picks=new Map();
   const touches=new Map();
   const overlay={scene:null,shadow:false};
   const pad=[...sceneUI.querySelectorAll('[data-step]')];
   const sun=new T.DirectionalLight(0xffffff,0),hemi=new T.HemisphereLight(0xffffff,0xe6ded2,1),ambient=new T.AmbientLight(0xfff2e2,.2);
   sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;
   const center=new T.Vector3(),lastSun=new T.Vector3(),tmp=new T.Vector3(),white=new T.Color(1,1,1),euler=new T.Euler(0,0,0,'YXZ'),turn=new T.Quaternion();
-  const sides={canal:'на канал',city:'на город'};
+  const sides={sea:'на море',marina:'на марину'};
+  // Дуга корпуса по окнам типового этажа: ось (ax, az) от юго-западного торца к северо-восточному,
+  // поперечная ось (px, pz) смотрит на север, к морю. t — доля пути вдоль оси.
+  const arc=(()=>{
+    const ref=atlas.dorra.floors.get(10)||[],n=Math.max(1,ref.length);
+    const mx=ref.reduce((s,w)=>s+w.glassX,0)/n,mz=ref.reduce((s,w)=>s+w.glassZ,0)/n;
+    let sxx=0,sxz=0,szz=0;
+    for(const w of ref){const dx=w.glassX-mx,dz=w.glassZ-mz;sxx+=dx*dx;sxz+=dx*dz;szz+=dz*dz;}
+    const angle=.5*Math.atan2(2*sxz,sxx-szz);let ax=Math.cos(angle),az=Math.sin(angle);
+    if(ax-az<0){ax=-ax;az=-az;}
+    const flip=ax<0?-1:1,px=az*flip,pz=-ax*flip;
+    const u=(x,z)=>(x-mx)*ax+(z-mz)*az,values=ref.map(w=>u(w.glassX,w.glassZ)),s0=Math.min(0,...values),s1=Math.max(1,...values);
+    return {u,v:(x,z)=>(x-mx)*px+(z-mz)*pz,t:w=>(u(w.glassX,w.glassZ)-s0)/(s1-s0),ax,az,px,pz,mx,mz};
+  })();
+  // Выпуклая северная сторона смотрит на море, Address и JBR; вогнутая южная — на воду марины.
+  const sideOf=w=>Math.cos(w.yaw)<-.3?'sea':Math.cos(w.yaw)>.3?'marina':'end';
+  const key=(plan,lvl)=>plan.id+':'+lvl;
+  const baseOf=lvl=>lvl<2?0:6+(lvl-2)*DORRA_STAGE;
+  const special=plan=>!!(plan.spot?.podium||plan.spot?.court);
+  // Линия фасада: окна одной стороны по дуге, s — расстояние вдоль фасада, м. Одиночные окна на изломах
+  // торцов (ближайшее окно той же стороны дальше 6 м) отбрасываются; при разрыве больше 8 м берётся длинный участок.
+  const lines=new Map();
+  function facade(lvl,which){
+    const id=lvl+which;
+    if(!lines.has(id)){
+      const all=(atlas.dorra.floors.get(lvl)||[]).filter(w=>sideOf(w)===which).sort((a,b)=>arc.t(a)-arc.t(b));
+      const list=all.filter(w=>all.some(o=>o!==w&&Math.hypot(o.glassX-w.glassX,o.glassZ-w.glassZ)<6)),parts=[[]];
+      for(const w of list){
+        const prev=parts.at(-1).at(-1);
+        if(prev&&Math.hypot(w.glassX-prev.glassX,w.glassZ-prev.glassZ)>8)parts.push([]);
+        parts.at(-1).push(w);
+      }
+      const best=parts.reduce((a,b)=>b.length>a.length?b:a);
+      let s=0;
+      lines.set(id,best.map((w,i)=>({w,t:arc.t(w),s:s+=i?Math.hypot(w.glassX-best[i-1].glassX,w.glassZ-best[i-1].glassZ):0})));
+    }
+    return lines.get(id);
+  }
+  function pointAt(line,s){
+    let i=1;
+    while(i<line.length-1&&line[i].s<s)i++;
+    const a=line[i-1],b=line[i]||a,k=b.s>a.s?Math.min(1,Math.max(0,(s-a.s)/(b.s-a.s))):0;
+    return {x:a.w.glassX+(b.w.glassX-a.w.glassX)*k,z:a.w.glassZ+(b.w.glassZ-a.w.glassZ)*k};
+  }
+  const sAt=(line,t)=>line.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a).s;
+  // Габарит квартиры в её системе (как в interior-scene.js): комнаты нижнего уровня, галерея,
+  // марш прямой лестницы дуплекса, балконы и точка стыковки — середина первого балкона на остеклении.
+  const shapes=new Map();
+  function footprint(plan){
+    if(shapes.has(plan))return shapes.get(plan);
+    const duplex=plan.floors.length===2,hall=plan.hall??(duplex?3.6:2.2),[,north,south]=plan.floors[0],rooms=[];
+    let count=0;
+    for(const [front,row] of [[true,north],[false,south]]){
+      let x=0;
+      for(const [type,w,d] of row)rooms.push({type,key:type+(front&&type==='B'?++count:''),front,x1:x,x2:x+=w,z1:front?-d:hall,z2:front?0:hall+d});
+    }
+    const width=Math.max(...plan.floors.map(f=>f[0]))+(duplex&&plan.stair!=='spiral'?7.3:0);
+    rooms.push({type:'H',x1:0,x2:width,z1:0,z2:hall});
+    const terraces=plan.bay.map(([pattern,kind,depth])=>{
+      const list=pattern.split('+').map(k=>rooms.find(r=>r.front&&r.key===k)),z=list[0].z1,l=list[0].x1+.13,r=list.at(-1).x2-.13;
+      return [[l,z],[l,z-depth],[r,z-(kind==='tri'?.45:kind==='pent'?depth*.64:depth)],[r,z]];
+    });
+    const bay=plan.bay[0][0].split('+').map(k=>rooms.find(r=>r.front&&r.key===k));
+    const shape={rooms,terraces,width,ax:(bay[0].x1+bay.at(-1).x2)/2,az:bay[0].z1,
+      zmin:Math.min(...rooms.map(r=>r.z1),...terraces.flat().map(p=>p[1])),zmax:Math.max(...rooms.map(r=>r.z2))};
+    shapes.set(plan,shape);return shape;
+  }
+  // Квартира на линии фасада: середина в точке s, поворот по хорде между краями квартиры,
+  // середина первого балкона — на остеклении. Вдоль моря комнаты идут с юго-запада на северо-восток.
+  function poseOn(line,plan,s,base,which){
+    const f=footprint(plan),dir=which==='sea'?1:-1,half=f.width/2;
+    const a=pointAt(line,s-half),b=pointAt(line,s+half),p=pointAt(line,s+dir*(f.ax-half));
+    const cx=b.x-a.x,cz=b.z-a.z,len=Math.hypot(cx,cz);
+    const yaw=len<.5?line.reduce((m,e)=>Math.abs(e.s-s)<Math.abs(m.s-s)?e:m).w.yaw:which==='sea'?Math.atan2(cz/len,-cx/len):Math.atan2(-cz/len,cx/len);
+    return {x:p.x,z:p.z,yaw,floorBase:base};
+  }
+  function podiumPose(lvl){
+    const south=(atlas.dorra.floors.get(lvl)||[]).filter(w=>Math.cos(w.yaw)>.85);
+    if(!south.length)return null;
+    const zmax=Math.max(...south.map(w=>w.glassZ)),edge=south.filter(w=>w.glassZ>zmax-2.5).sort((a,b)=>a.glassX-b.glassX),w=edge[edge.length>>1];
+    return {x:w.glassX,z:w.glassZ,yaw:w.yaw,floorBase:w.floorBase};
+  }
+  // Условные квартиры одной стороны: перебор порядка вдоль фасада; каждая встаёт в свободный участок
+  // ближе к своему месту (или плотно слева, если иначе не помещаются). Выбирается расстановка с наименьшим сдвигом.
+  function arrange(list,busy,total,gap){
+    const segments=[];let from=0;
+    for(const [c,d] of [...busy].sort((a,b)=>a[0]-b[0])){if(c-gap>from)segments.push([from,c-gap]);from=Math.max(from,d+gap);}
+    if(total>from)segments.push([from,total]);
+    const orders=items=>items.length<2?[items]:items.flatMap((x,i)=>orders(items.filter((_,j)=>j!==i)).map(rest=>[x,...rest]));
+    let best=null;
+    for(const order of orders(list))for(const compact of [false,true]){
+      let cursor=0,cost=0;const placed=[];
+      for(const u of order){
+        const width=footprint(u.plan).width,want=u.want-width/2;
+        const room=segments.filter(([a,b])=>Math.max(a,cursor)+width<=b+.01).map(([a,b])=>{const lo=Math.max(a,cursor);return compact?lo:Math.min(b-width,Math.max(lo,want));});
+        if(!room.length){cost=Infinity;break;}
+        const start=compact?room[0]:room.reduce((x,y)=>Math.abs(y-want)<Math.abs(x-want)?y:x);
+        placed.push([u,start+width/2]);cost+=Math.abs(start-want);cursor=start+width+gap;
+      }
+      if(cost<(best?.cost??Infinity))best={cost,placed};
+    }
+    return best?.placed||list.map(u=>[u,u.want]);
+  }
+  // Раскладка этажа. Места из брошюры и выбранные на карте неподвижны; остальные типы своей стороны
+  // расставляются вокруг них без наложений, как можно ближе к условным местам.
+  function layout(lvl){
+    const units=[],queue=[],taken={sea:[],marina:[]},gap=.4;
+    const free=(which,a,b)=>taken[which].every(([c,d])=>b<=c-gap||a>=d+gap);
+    for(const plan of DORRA_INTERIORS){
+      if(lvl<plan.at[0]||lvl>plan.at[1])continue;
+      const spot=plan.spot||{},pick=picks.get(key(plan,lvl));
+      if(spot.podium){const pose=podiumPose(lvl);if(pose)units.push({plan,pose,side:'marina',how:'podium'});continue;}
+      let which=pick?.side||spot.side||'marina',line=facade(spot.line||lvl,which),how=null;
+      if(line.length<2){which=which==='sea'?'marina':'sea';line=facade(lvl,which);how='fallback';}
+      if(line.length<2)continue;
+      const total=line.at(-1).s,half=Math.min(footprint(plan).width,total)/2,clamp=s=>Math.min(total-half,Math.max(half,s));
+      const unit={plan,side:which,line,total,borrowed:!!spot.line};
+      if(!how&&pick?.s!==undefined)units.push({...unit,how:'map',s:clamp(pick.s)});
+      else if(!how&&spot.known&&!pick)units.push({...unit,how:'brochure',s:clamp(sAt(line,spot.t))});
+      else queue.push({...unit,how:how||'spot',want:clamp(sAt(line,spot.t??.5))});
+    }
+    for(const u of units)if(u.line&&!u.borrowed){const half=footprint(u.plan).width/2;taken[u.side].push([u.s-half,u.s+half]);}
+    for(const which of ['sea','marina']){
+      const mine=queue.filter(u=>u.side===which);
+      if(!mine.length)continue;
+      for(const [u,s] of arrange(mine,taken[which],mine[0].total,gap)){
+        const half=footprint(u.plan).width/2,crowded=!free(which,s-half,s+half);
+        taken[which].push([s-half,s+half]);units.push({...u,s,crowded});
+      }
+    }
+    for(const u of units)if(u.line)u.pose=poseOn(u.line,u.plan,u.s,baseOf(lvl),u.side);
+    return units;
+  }
+  const anchorFor=(plan,lvl)=>layout(lvl).find(u=>u.plan===plan)||
+    {plan,side:plan.spot?.side||'marina',how:'fallback',pose:{x:arc.mx,z:arc.mz,yaw:0,floorBase:baseOf(lvl)}};
+  const bearingOf=yaw=>Math.round(((540-yaw*180/Math.PI)%360+360)%360);
+  const roomColors={L:'#d8c49d',O:'#d8c49d',D:'#ab996f',F:'#d8c49d',K:'#889992',B:'#779f91',W:'#6c8e99',T:'#6c8e99',U:'#8e8573',V:'#344946',H:'#425956'};
+  const shortName=plan=>({villa:'Таунхаус',garden:'3BR сад','3du':'3BR дупл.','2b':'2BR B'})[plan.id]||plan.name;
+  const howText=(plan,how)=>({brochure:'место на этаже по брошюре'+(plan.sheet?', лист '+plan.sheet:''),map:'место выбрано на карте здания',
+    podium:'ряд таунхаусов у марины',spot:'место на этаже условное',fallback:'на этом уровне нет окон такой стороны'})[how];
 
   function thumbnail(plan){
     const canvas=document.createElement('canvas');canvas.width=265;canvas.height=64;canvas.setAttribute('aria-hidden','true');
     const ctx=canvas.getContext('2d');
-    const scale=4.5,width=plan.floors[0][0],duplex=plan.floors.length===2,hw=duplex?3.6:2.2;
+    const width=plan.floors[0][0],duplex=plan.floors.length===2,hw=plan.hall??(duplex?3.6:2.2),scale=Math.min(4.5,250/(width*plan.floors.length+(duplex?18:0)));
     const left=(canvas.width-width*scale*plan.floors.length-(duplex?18:0))/2;
-    const colors={L:'#d8c49d',O:'#d8c49d',D:'#ab996f',F:'#d8c49d',K:'#889992',B:'#779f91',W:'#6c8e99',T:'#6c8e99',U:'#8e8573',V:'#344946'};
+    const colors=roomColors;
     for(const [i,[w,north,south]] of plan.floors.entries()){
       const x=left+i*(18+w*scale),z=33;
       ctx.fillStyle='#425956';ctx.fillRect(x,z,w*scale,hw*scale);
@@ -9094,15 +9326,218 @@ function createDorraWalk(T,renderer,atlas){
     const b=document.createElement('button'),name=document.createElement('strong'),desc=document.createElement('small');
     b.type='button';b.className='interior-type';b.dataset.plan=plan.id;
     name.textContent=plan.name;
-    desc.textContent=plan.note+' · '+(plan.typical?'по брошюре '+plan.typical:'этаж условный')+(typeof plan.source==='string'?' · схема не найдена':'');
+    desc.textContent=(plan.area?plan.area+' м² · ':'')+plan.note+' · '+(plan.typical?'по брошюре '+plan.typical:'этаж условный')+(typeof plan.source==='string'?' · чертёж не найден':'');
     b.append(thumbnail(plan),name,desc);types.append(b);buttons.set(plan,b);
-    b.addEventListener('click',()=>enter(plan));
+    b.addEventListener('click',()=>selectPlan(plan));
+    b.addEventListener('dblclick',()=>enter(plan,mapLevel));
     const source=document.createElement('a'),item=document.createElement('li');
     source.target='_blank';source.rel='noopener noreferrer';
     source.href=typeof plan.source==='number'?'https://www.bayut.com/floorplans/details-'+plan.source+'.html':plan.source;
     source.textContent=plan.name+(typeof plan.source==='number'?' · опубликованная схема':' · подтверждение формата');
     item.append(source);by('interior-source-list').append(item);
   }
+  // Карта здания: слева разрез по этажам, справа план выбранного этажа с квартирами.
+  const planCanvas=by('interior-plan'),elevation=by('interior-elevation'),mapLevelSelect=by('interior-map-level');
+  const mapInfo=by('interior-map-info'),mapEnter=by('interior-map-enter');
+  mapLevelSelect.replaceChildren(...Array.from({length:21},(_,i)=>new Option('Этаж '+(i+2),String(i+2))));
+  function fit(canvas){
+    const r=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),w=Math.round(r.width*dpr),h=Math.round(r.height*dpr);
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+    const g=canvas.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,r.width,r.height);
+    return {g,w:r.width,h:r.height};
+  }
+  // Кадр плана: подиум (этажи 1–3) крупнее башни, поэтому у них свой масштаб.
+  let frames=null;
+  function frame(lvl){
+    if(!frames){
+      const box=rings=>{
+        const b=[1e9,-1e9,1e9,-1e9];
+        for(const ring of rings)for(const [x,z] of ring){const u=arc.u(x,z),v=arc.v(x,z);b[0]=Math.min(b[0],u);b[1]=Math.max(b[1],u);b[2]=Math.min(b[2],v);b[3]=Math.max(b[3],v);}
+        return b[0]<b[1]?b:[-45,45,-20,22];
+      };
+      const tower=atlas.dorra.sections(20);
+      frames={tower:box(tower),podium:box([...atlas.dorra.sections(3),...tower])};
+    }
+    return lvl<4?frames.podium:frames.tower;
+  }
+  function view(lvl,w,h){
+    const [u0,u1,v0,v1]=frame(lvl),top=20,bottom=20;
+    const k=Math.min((w-12)/(u1-u0+8),(h-top-bottom)/(v1-v0+12));
+    const ox=w/2-(u0+u1)/2*k,oy=top+(h-top-bottom)/2+(v0+v1)/2*k;
+    return {k,X:(x,z)=>ox+arc.u(x,z)*k,Y:(x,z)=>oy-arc.v(x,z)*k,
+      world:(X,Y)=>{const u=(X-ox)/k,v=(oy-Y)/k;return {x:arc.mx+u*arc.ax+v*arc.px,z:arc.mz+u*arc.az+v*arc.pz};}};
+  }
+  function shapeOf(u){
+    const f=footprint(u.plan),{x,z,yaw}=u.pose,c=Math.cos(yaw+Math.PI),s=Math.sin(yaw+Math.PI);
+    return {f,at:(lx,lz)=>[x+(lx-f.ax)*c+(lz-f.az)*s,z-(lx-f.ax)*s+(lz-f.az)*c],
+      local:(wx,wz)=>{const dx=wx-x,dz=wz-z;return [f.ax+dx*c-dz*s,f.az+dx*s+dz*c];}};
+  }
+  // Невыбранная квартира — полоса вдоль фасада (комнаты у окон и балконы): тыльные комнаты соседей
+  // с моря и с марины сходятся в ядре здания. Выбранная и под указателем — целиком.
+  const boxOf=(u,full)=>{const f=footprint(u.plan);return full?[0,f.zmin,f.width,f.zmax]:[0,f.zmin,u.plan.floors[0][0],0];};
+  function drawUnit(g,V,u,state){
+    const {f,at}=shapeOf(u),full=state!=='normal',box=boxOf(u,full);
+    const path=pts=>{g.beginPath();pts.forEach(([lx,lz],i)=>{const [x,z]=at(lx,lz);g[i?'lineTo':'moveTo'](V.X(x,z),V.Y(x,z));});g.closePath();};
+    const rect=(x1,z1,x2,z2)=>path([[x1,z1],[x2,z1],[x2,z2],[x1,z2]]),inset=Math.min(.2,.9/V.k);
+    g.globalAlpha=state==='ghost'?.45:state==='normal'?.7:1;
+    rect(...box);g.fillStyle='#0c1b1c';g.fill();
+    for(const t of f.terraces){path(t);g.fillStyle='#b8a888';g.fill();}
+    for(const r of f.rooms)if(full||r.front){rect(r.x1+inset,r.z1+inset,r.x2-inset,r.z2-inset);g.fillStyle=roomColors[r.type]||'#556';g.fill();}
+    g.globalAlpha=1;
+    rect(...box);
+    g.setLineDash(u.how==='spot'||u.how==='fallback'||state==='ghost'?[4,3]:[]);
+    g.lineWidth=state==='selected'?2.4:state==='normal'?1:2;
+    g.strokeStyle=state==='selected'?'#f2cf8f':state==='normal'?'#d8e4df99':'#ffffff';g.stroke();g.setLineDash([]);
+    if(state==='ghost')return;
+    const [cx,cz]=at((box[0]+box[2])/2,(box[1]+box[3])/2),X=V.X(cx,cz),Y=V.Y(cx,cz),label=shortName(u.plan),size=V.k>6?12:11;
+    g.font='600 '+size+'px system-ui,sans-serif';
+    if(state==='normal'&&g.measureText(label).width>(box[2]-box[0])*V.k*.98)return;
+    g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=3;g.strokeStyle='#071314';
+    g.strokeText(label,X,Y);g.fillStyle=state==='selected'?'#ffe3ad':'#f7efe2';g.fillText(label,X,Y);
+  }
+  function drawPlan(){
+    const {g,w,h}=fit(planCanvas),V=view(mapLevel,w,h),units=layout(mapLevel),h0=baseOf(mapLevel)+1.5;
+    const rings=[...atlas.dorra.sections(h0),...(h0<12?atlas.dorra.sections(12.5):[])];
+    g.fillStyle='#16302f';g.strokeStyle='#557a73';g.lineWidth=1;
+    for(const ring of rings){g.beginPath();ring.forEach(([x,z],i)=>g[i?'lineTo':'moveTo'](V.X(x,z),V.Y(x,z)));g.closePath();g.fill();g.stroke();}
+    for(const [which,color] of [['sea','#79b8e2'],['marina','#7fcfa9']]){
+      const line=facade(mapLevel,which);if(line.length<2)continue;
+      g.strokeStyle=color;g.lineWidth=3;g.lineCap='round';g.beginPath();
+      line.forEach(({w:p},i)=>g[i?'lineTo':'moveTo'](V.X(p.glassX,p.glassZ),V.Y(p.glassX,p.glassZ)));g.stroke();
+    }
+    const chosen=units.find(u=>u.plan===mapPlan),over=hover?.unit&&units.find(u=>u.plan===hover.unit.plan);
+    for(const u of units)if(u!==chosen&&u!==over)drawUnit(g,V,u,'normal');
+    if(over&&over!==chosen)drawUnit(g,V,over,'hover');
+    if(chosen)drawUnit(g,V,chosen,'selected');
+    if(hover?.ghost){
+      const line=facade(mapLevel,hover.ghost.side),f=footprint(mapPlan),half=Math.min(f.width,line.at(-1).s)/2;
+      const s=Math.min(line.at(-1).s-half,Math.max(half,hover.ghost.s));
+      drawUnit(g,V,{plan:mapPlan,how:'map',pose:poseOn(line,mapPlan,s,baseOf(mapLevel),hover.ghost.side)},'ghost');
+    }
+    // Подписи сторон и север: верх плана — море, низ — марина.
+    g.font='600 11px system-ui,sans-serif';g.textAlign='center';g.textBaseline='alphabetic';
+    g.fillStyle='#8fc3e6';g.fillText('МОРЕ · JBR · Address',w/2,13);
+    g.textBaseline='bottom';g.fillStyle='#8fd3b1';g.fillText('МАРИНА',w/2,h-3);
+    const nx=-arc.az,ny=arc.pz,ax0=w-16,ay0=26;
+    g.strokeStyle='#e9dcc6';g.fillStyle='#e9dcc6';g.lineWidth=1.5;g.beginPath();g.moveTo(ax0-nx*9,ay0-ny*9);g.lineTo(ax0+nx*9,ay0+ny*9);g.stroke();
+    g.beginPath();g.arc(ax0+nx*9,ay0+ny*9,2.5,0,7);g.fill();
+    g.textAlign='center';g.textBaseline='middle';g.font='600 10px system-ui,sans-serif';g.fillText('С',ax0+nx*19,ay0+ny*19);
+    return units;
+  }
+  // Разрез: ширина полосы — протяжённость этажа вдоль дуги, высота — высота этажа.
+  let spans=null;
+  function levelSpans(){
+    if(spans)return spans;
+    spans=new Map();
+    for(let lvl=1;lvl<=22;lvl++){
+      const h0=baseOf(lvl)+1.5,us=[];
+      for(const ring of [...atlas.dorra.sections(h0),...(h0<12?atlas.dorra.sections(12.5):[])])for(const [x,z] of ring)us.push(arc.u(x,z));
+      for(const w of atlas.dorra.floors.get(lvl)||[])us.push(arc.u(w.glassX,w.glassZ));
+      if(us.length)spans.set(lvl,[Math.min(...us),Math.max(...us)]);
+    }
+    return spans;
+  }
+  function rows(h){
+    const top=6,bottom=h-6,total=baseOf(22)+DORRA_STAGE+1,k=(bottom-top)/total,list=[];
+    for(let lvl=1;lvl<=22;lvl++){
+      const y0=bottom-(baseOf(lvl)+(lvl===1?6:DORRA_STAGE))*k,y1=bottom-baseOf(lvl)*k;
+      list.push({lvl,y0,y1});
+    }
+    return list;
+  }
+  function drawElevation(){
+    const {g,w,h}=fit(elevation),list=rows(h),all=[...levelSpans().values()],u0=Math.min(...all.map(s=>s[0])),u1=Math.max(...all.map(s=>s[1]));
+    const left=19,X=u=>left+(u-u0)/(u1-u0)*(w-left-3),[low,high]=mapPlan.at,duplex=mapPlan.floors.length===2;
+    g.font='9px system-ui,sans-serif';g.textAlign='right';g.textBaseline='middle';
+    for(const {lvl,y0,y1} of list){
+      const span=levelSpans().get(lvl);if(!span)continue;
+      const inRange=lvl>=low&&lvl<=high,current=lvl===mapLevel||duplex&&lvl===mapLevel+1,over=hover?.level===lvl;
+      g.fillStyle=current?'#e3c184':over?'#5d8f80':inRange?'#3b7a6a':lvl===1?'#1c2c2d':'#25403f';
+      g.fillRect(X(span[0]),y0+.5,X(span[1])-X(span[0]),Math.max(1,y1-y0-1));
+      if(inRange&&mapPlan.typical&&mapPlan.spot?.known){g.fillStyle='#f2cf8f';g.fillRect(X(span[1])+1,y0+1,2,Math.max(1,y1-y0-2));}
+      if(lvl===1||lvl%2===0||current){g.fillStyle=current?'#ffe3ad':'#9fb3ad';g.fillText(String(lvl),left-3,(y0+y1)/2);}
+    }
+  }
+  function infoFor(u){
+    const plan=u.plan,lvl=mapLevel;
+    return [shortName(plan)+(plan.area?' · '+plan.area+' м²':''),(plan.floors.length===2?'уровни ':'этаж ')+levelsText(plan)(lvl),
+      'окна '+sides[u.side]+', '+compass(bearingOf(u.pose.yaw))+' '+bearingOf(u.pose.yaw)+'°',howText(plan,u.how)].join(' · ');
+  }
+  function drawMap(){
+    if(catalog.hidden||!dialog.open)return;
+    const units=drawPlan();drawElevation();
+    const chosen=units.find(u=>u.plan===mapPlan),shown=hover?.unit?units.find(u=>u.plan===hover.unit.plan):null;
+    mapLevelSelect.value=String(mapLevel);
+    mapEnter.disabled=!chosen;
+    if(hover?.ghost)mapInfo.textContent='Щёлкните, чтобы поставить '+shortName(mapPlan)+' на это место фасада';
+    else if(shown&&shown!==chosen)mapInfo.textContent=infoFor(shown)+' · щёлкните, чтобы выбрать';
+    else if(chosen)mapInfo.textContent=infoFor(chosen)+(special(mapPlan)?'':' · щелчок по свободному фасаду переносит квартиру');
+    else{
+      const [low,high]=mapPlan.at;
+      mapInfo.textContent=shortName(mapPlan)+' на этаже '+mapLevel+' нет: '+(low===high?'только этаж '+low:'этажи '+low+'–'+high)+'. Выберите квартиру на плане.';
+    }
+  }
+  function selectPlan(plan,lvl){
+    mapPlan=plan;hover=null;
+    const want=lvl??mapLevel;
+    mapLevel=want>=plan.at[0]&&want<=plan.at[1]?want:plan.at[2];
+    for(const [p,b] of buttons)b.setAttribute('aria-pressed',String(p===plan));
+    drawMap();
+  }
+  function setLevel(lvl){
+    mapLevel=Math.min(22,Math.max(2,lvl));hover=null;drawMap();
+  }
+  function nearestFacade(wx,wz,limit){
+    let best=null;
+    for(const which of ['sea','marina']){
+      const line=facade(mapLevel,which);
+      for(let i=1;i<line.length;i++){
+        const a=line[i-1],b=line[i],ax=a.w.glassX,az=a.w.glassZ,dx=b.w.glassX-ax,dz=b.w.glassZ-az,len2=dx*dx+dz*dz||1;
+        const k=Math.min(1,Math.max(0,((wx-ax)*dx+(wz-az)*dz)/len2)),d=Math.hypot(ax+dx*k-wx,az+dz*k-wz);
+        if(d<limit&&(!best||d<best.d))best={d,side:which,s:a.s+(b.s-a.s)*k};
+      }
+    }
+    return best;
+  }
+  function hitPlan(e){
+    const r=planCanvas.getBoundingClientRect(),X=e.clientX-r.left,Y=e.clientY-r.top,V=view(mapLevel,r.width,r.height),p=V.world(X,Y),units=layout(mapLevel);
+    const inside=u=>{const [x1,z1,x2,z2]=boxOf(u,u.plan===mapPlan),[lx,lz]=shapeOf(u).local(p.x,p.z);return lx>=x1&&lx<=x2&&lz>=z1&&lz<=z2+(u.plan===mapPlan?0:.8);};
+    const order=[...units.filter(u=>u.plan===mapPlan),...units.filter(u=>u.plan!==mapPlan)];
+    const unit=order.find(inside);
+    if(unit)return {unit};
+    const movable=mapLevel>=mapPlan.at[0]&&mapLevel<=mapPlan.at[1]&&!special(mapPlan);
+    const near=movable&&nearestFacade(p.x,p.z,Math.max(2.5,14/V.k));
+    return near?{ghost:near}:null;
+  }
+  planCanvas.addEventListener('pointermove',e=>{
+    if(e.pointerType!=='mouse')return;
+    const hit=hitPlan(e);
+    const same=hover?.unit&&hit?.unit?hover.unit.plan===hit.unit.plan:hover?.ghost&&hit?.ghost?Math.abs(hover.ghost.s-hit.ghost.s)<.3&&hover.ghost.side===hit.ghost.side:!hover&&!hit;
+    planCanvas.style.cursor=hit?'pointer':'default';
+    if(!same){hover=hit;drawMap();}
+  });
+  planCanvas.addEventListener('pointerleave',()=>{if(hover){hover=null;drawMap();}});
+  planCanvas.addEventListener('click',e=>{
+    const hit=hitPlan(e);
+    if(hit?.unit)selectPlan(hit.unit.plan,mapLevel);
+    else if(hit?.ghost){picks.set(key(mapPlan,mapLevel),{side:hit.ghost.side,s:hit.ghost.s});hover=null;drawMap();}
+  });
+  planCanvas.addEventListener('dblclick',e=>{const hit=hitPlan(e);if(hit?.unit)enter(hit.unit.plan,mapLevel);});
+  const levelAt=e=>{
+    const r=elevation.getBoundingClientRect(),Y=e.clientY-r.top;
+    return rows(r.height).reduce((a,b)=>Math.abs((b.y0+b.y1)/2-Y)<Math.abs((a.y0+a.y1)/2-Y)?b:a).lvl;
+  };
+  elevation.addEventListener('pointermove',e=>{
+    if(e.pointerType!=='mouse')return;
+    const lvl=levelAt(e);
+    if(hover?.level!==lvl){hover={level:lvl};drawElevation();}
+  });
+  elevation.addEventListener('pointerleave',()=>{if(hover?.level){hover=null;drawElevation();}});
+  elevation.addEventListener('click',e=>{const lvl=levelAt(e);if(lvl>=2)setLevel(lvl);});
+  mapLevelSelect.addEventListener('change',()=>setLevel(Number(mapLevelSelect.value)));
+  mapEnter.addEventListener('click',()=>{if(!mapEnter.disabled)enter(mapPlan,mapLevel);});
+  new ResizeObserver(()=>drawMap()).observe(planCanvas);
+
   function loadTextures(){
     if(textures.oak)return;
     const loader=new T.TextureLoader(),aniso=Math.min(8,renderer.capabilities.getMaxAnisotropy());
@@ -9145,29 +9580,10 @@ function createDorraWalk(T,renderer,atlas){
   }
   const compass=b=>['С','ССВ','СВ','ВСВ','В','ВЮВ','ЮВ','ЮЮВ','Ю','ЮЮЗ','ЮЗ','ЗЮЗ','З','ЗСЗ','СЗ','ССЗ'][Math.round(b/22.5)%16];
   function place(){
-    const list=atlas.dorra.floors.get(level)||atlas.dorra.floors.get(10)||[{glassX:-950,glassZ:1051,yaw:0,floorBase:6+(level-2)*3.5}];
-    // У Dorra Bay канал к югу от башни (вода в 80–115 м): окна на канал смотрят по оси +z, yaw≈0.
-    const want=side==='canal'?0:Math.PI,diff=a=>Math.abs(Math.atan2(Math.sin(a-want),Math.cos(a-want)));
-    let pool=list.filter(w=>diff(w.yaw)<.9);
-    const fallback=!pool.length;
-    if(fallback)pool=list;
-    const cx=pool.reduce((s,w)=>s+w.glassX,0)/pool.length,cz=pool.reduce((s,w)=>s+w.glassZ,0)/pool.length;
-    // Квартира прямая, фасад местами вогнут: берём окно, рядом с которым соседние окна не выступают вперёд.
-    const extent=model.bounds,left=model.anchor.x-extent.x1+4,right=extent.x2-model.anchor.x+4;
-    const score=w=>{
-      const nx=Math.sin(w.yaw),nz=Math.cos(w.yaw);
-      let out=0;
-      for(const v of list){
-        const dx=v.glassX-w.glassX,dz=v.glassZ-w.glassZ,along=-dx*nz+dz*nx;
-        if(along>-left&&along<right)out=Math.max(out,dx*nx+dz*nz);
-      }
-      return out+Math.hypot(w.glassX-cx,w.glassZ-cz)*.02;
-    };
-    const pick=pool.reduce((best,w)=>score(w)<score(best)?w:best);
-    const root=model.root;
-    root.rotation.set(0,pick.yaw+Math.PI,0);
+    const plan=lastType,unit=anchorFor(plan,level),pose=unit.pose,root=model.root;
+    root.rotation.set(0,pose.yaw+Math.PI,0);
     tmp.set(model.anchor.x,0,model.anchor.z).applyEuler(root.rotation);
-    root.position.set(pick.glassX-tmp.x,atlas.dorra.ground+pick.floorBase,pick.glassZ-tmp.z);
+    root.position.set(pose.x-tmp.x,atlas.dorra.ground+pose.floorBase,pose.z-tmp.z);
     root.updateMatrixWorld(true);
     atlas.dorra.clip(root.matrixWorld,model.clip);
     const b=model.bounds;
@@ -9175,13 +9591,15 @@ function createDorraWalk(T,renderer,atlas){
     reach=Math.hypot(b.x2-b.x1,b.y2-b.y1,b.z2-b.z1)/2+1;
     Object.assign(sun.shadow.camera,{left:-reach,right:reach,top:reach,bottom:-reach,near:1,far:reach*2+40});
     sun.shadow.camera.updateProjectionMatrix();shadowDirty=true;lastSun.set(0,0,0);
-    placement={level,side,bearing:Math.round(((540-pick.yaw*180/Math.PI)%360+360)%360),fallback,height:Math.round(pick.floorBase)};
-    const plan=lastType,text=levelsText(plan);
+    side=unit.side;
+    placement={level,side,bearing:bearingOf(pose.yaw),how:unit.how,t:+arc.t({glassX:pose.x,glassZ:pose.z}).toFixed(2),
+      fallback:unit.how==='fallback',height:Math.round(pose.floorBase)};
+    sideSelect.value=side;sideSelect.disabled=special(plan);
     by('interior-evidence').textContent=[
-      (plan.floors.length===2?'Уровни ':'Этаж ')+text(level)+' · окна '+sides[side]+(fallback?' (на этом уровне нет такой стороны)':'')+
-        ', '+compass(placement.bearing)+' '+placement.bearing+'° · пол на высоте '+placement.height+' м',
-      plan.typical?'по брошюре '+plan.typical:'этаж выбран условно',
-      typeof plan.source==='number'?'схема в открытом источнике':'схема не найдена'
+      (plan.floors.length===2?'Уровни ':'Этаж ')+levelsText(plan)(level)+' · окна '+sides[side]+', '+compass(placement.bearing)+' '+placement.bearing+'° · пол на высоте '+placement.height+' м',
+      howText(plan,unit.how),
+      plan.area?plan.area+' м² ('+plan.areaSource+')':'площадь не опубликована',
+      typeof plan.source==='number'?'схема Bayut':'чертёж не найден'
     ].join(' · ');
   }
   function position(room){
@@ -9198,18 +9616,17 @@ function createDorraWalk(T,renderer,atlas){
     if(model){model.scene.remove(sun,sun.target,hemi,ambient);model.dispose();atlas.dorra.clip(null);}
     model=null;overlay.scene=null;
   }
-  function enter(plan){
+  function enter(plan,lvl){
     removeModel();loadTextures();
     const balanced=atlas.balanced(),map=balanced?2048:4096;
     model=buildDorraInterior(T,plan,textures,balanced?{lights:4,always:2,sky:3}:{lights:6,always:3,sky:5});lastType=plan;
     if(sun.shadow.mapSize.x!==map){sun.shadow.mapSize.set(map,map);sun.shadow.map?.dispose();sun.shadow.map=null;}
     model.scene.add(sun,sun.target,hemi,ambient);zoom=1;
     const [low,high,standard]=plan.at;
-    level=standard;
+    level=Math.min(high,Math.max(low,lvl??standard));
     const text=levelsText(plan);
     levelSelect.replaceChildren(...Array.from({length:high-low+1},(_,i)=>new Option((plan.floors.length===2?'Уровни ':'Этаж ')+text(low+i),String(low+i))));
     levelSelect.value=String(level);levelSelect.disabled=high===low;
-    sideSelect.value=side;
     by('interior-walk-title').textContent=plan.name;
     roomSelect.replaceChildren(new Option('Выбрать комнату…',''));
     for(const y of new Set(model.rooms.map(r=>r.y).sort((a,b)=>a-b))){
@@ -9225,7 +9642,9 @@ function createDorraWalk(T,renderer,atlas){
     lightButtons();
   }
   function showCatalog(){
+    const plan=lastType,lvl=level;
     removeModel();sceneUI.hidden=true;catalog.hidden=false;dialog.removeAttribute('data-walking');delete document.body.dataset.interior;
+    if(plan)selectPlan(plan,lvl);
     buttons.get(lastType)?.focus({preventScroll:true});
   }
   function close(toMap){
@@ -9255,7 +9674,8 @@ function createDorraWalk(T,renderer,atlas){
     if(roomSelect.value!=='')position(model.rooms[Number(roomSelect.value)]);
   });
   levelSelect.addEventListener('change',()=>{level=Number(levelSelect.value);if(model)place();});
-  sideSelect.addEventListener('change',()=>{side=sideSelect.value;if(model)place();});
+  // Явный выбор стороны отменяет точку, выбранную на карте для этого этажа.
+  sideSelect.addEventListener('change',()=>{if(model){picks.set(key(lastType,level),{side:sideSelect.value});place();}});
   window.addEventListener('blur',reset);
   document.addEventListener('visibilitychange',reset);
   const movement=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','ShiftLeft','ShiftRight']);
@@ -9356,9 +9776,17 @@ function createDorraWalk(T,renderer,atlas){
     return {camera,overlay};
   }
   return {
-    open(){sceneUI.hidden=true;catalog.hidden=false;dialog.removeAttribute('data-walking');atlas.onOpen();dialog.showModal();},
+    open(){sceneUI.hidden=true;catalog.hidden=false;dialog.removeAttribute('data-walking');atlas.onOpen();dialog.showModal();selectPlan(mapPlan,mapLevel);},
     get active(){return dialog.open;},get model(){return model;},get player(){return {...player};},
-    get placement(){return placement;},get zoom(){return zoom;},lightButtons,camera,update
+    get placement(){return placement;},get zoom(){return zoom;},get map(){return {plan:mapPlan.id,level:mapLevel,units:layout(mapLevel).map(u=>({id:u.plan.id,side:u.side,how:u.how,t:+arc.t({glassX:u.pose.x,glassZ:u.pose.z}).toFixed(2),crowded:!!u.crowded}))};},
+    layout:lvl=>layout(lvl).map(u=>({id:u.plan.id,side:u.side,how:u.how,s:u.s,crowded:!!u.crowded,pose:u.pose})),
+    // Точка середины квартиры на плане этажа в координатах окна — для проверок щелчком.
+    mapPoint(id){
+      const u=layout(mapLevel).find(u=>u.plan.id===id);if(!u)return null;
+      const r=planCanvas.getBoundingClientRect(),V=view(mapLevel,r.width,r.height),[x1,z1,x2]=boxOf(u,false),[x,z]=shapeOf(u).at((x1+x2)/2,z1/2);
+      return {x:r.left+V.X(x,z),y:r.top+V.Y(x,z)};
+    },
+    lightButtons,camera,update
   };
 }
 
@@ -9967,7 +10395,8 @@ function createDorraWalk(T,renderer,atlas){
     }
     const interiors=createDorraWalk(T,renderer,{
       scene,light,
-      dorra:{ground:monuments.userData.dorraGround??1.5,floors:monuments.userData.dorraFloors||new Map(),clip:(matrix,bounds)=>monuments.userData.dorraClip?.(matrix,bounds)},
+      dorra:{ground:monuments.userData.dorraGround??1.5,floors:monuments.userData.dorraFloors||new Map(),clip:(matrix,bounds)=>monuments.userData.dorraClip?.(matrix,bounds),
+        sections:h=>(monuments.userData.dorraSolids||[]).filter(([bottom,top])=>bottom<=h&&h<top).map(solid=>solid[2])},
       onOpen(){if(engine)engineGain.gain.value=0;resetInput();},
       onClose(toMap){prevTime=0;postShadow();update(0,true);if(toMap)setPanel('map');},
       setLight(id){setLight(id);},
