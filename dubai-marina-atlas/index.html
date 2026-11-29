@@ -1286,6 +1286,11 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
 #interior-map-enter { min-height:40px; white-space:nowrap; }
 #interior-map-enter:disabled { opacity:.45; cursor:not-allowed; }
 .interior-type[aria-pressed="true"] { background:#2b4f48; border-color:#e3c184; box-shadow:inset 0 0 0 1px #e3c184; }
+#interior-plan:focus-visible { outline:2px solid #e3c184; outline-offset:2px; }
+/* План квартиры в прогулке: справа от заголовка, а на узком экране — под ним. */
+#interior-minimap-wrap { position:absolute; width:min(280px,46vw); padding:6px; border-radius:12px; pointer-events:auto; }
+#interior-minimap { display:block; width:100%; height:190px; cursor:crosshair; touch-action:manipulation; }
+#interior-minimap-toggle[aria-pressed="true"] { background:#3d6b5d; border-color:#8fc0aa; }
 @media (max-width:860px) {
   .interior-browser { grid-template-columns:1fr; }
   .interior-map { position:static; }
@@ -1333,6 +1338,10 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
   .interior-navigation { min-width:0; }
   .interior-navigation .btn { padding-inline:6px; }
   .interior-touch { display:block; }
+}
+@media (max-width:650px), (max-height:500px) {
+  #interior-minimap-wrap { width:min(230px,46vw); padding:4px; }
+  #interior-minimap { height:128px; }
 }
 @media(max-width:530px) {
   .interior-hud { flex-direction:column; gap:5px; }
@@ -1790,7 +1799,7 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
         </div>
         <div class="interior-map-views">
           <canvas id="interior-elevation" role="img" aria-label="Разрез Dorra Bay по этажам: щёлкните этаж"></canvas>
-          <canvas id="interior-plan" role="img" aria-label="План выбранного этажа: щёлкните квартиру, двойной щелчок — войти"></canvas>
+          <canvas id="interior-plan" tabindex="0" role="img" aria-label="План выбранного этажа: щёлкните квартиру, двойной щелчок — войти. С клавиатуры: стрелки влево и вправо — квартира, вверх и вниз — этаж, Enter — войти"></canvas>
         </div>
         <p class="interior-map-legend"><span><i class="key-brochure"></i>место по брошюре</span><span><i class="key-spot"></i>место условное</span><span><i class="key-sea"></i>окна на море</span><span><i class="key-marina"></i>окна на марину</span></p>
         <div class="interior-map-foot">
@@ -1813,9 +1822,11 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
       <div><p class="eyebrow">Условная планировка · вид из 3D-атласа</p><h2 id="interior-walk-title"></h2><p id="interior-evidence"></p></div>
       <div class="interior-buttons">
         <button type="button" class="btn btn-glass" data-interior="catalog">Выбор квартиры</button>
+        <button type="button" class="btn btn-glass" id="interior-minimap-toggle" aria-pressed="false" aria-controls="interior-minimap-wrap">План</button>
         <button type="button" class="btn btn-glass" data-interior="exit">К карте</button>
       </div>
     </header>
+    <div id="interior-minimap-wrap" class="glass" hidden><canvas id="interior-minimap" role="img" aria-label="План квартиры: точка — вы, конус — направление взгляда; щелчок переносит туда"></canvas></div>
     <div class="interior-foot">
       <div class="interior-pad glass" role="group" aria-label="Шаги">
         <button type="button" data-step="KeyW" aria-label="Шаг вперёд">↑</button>
@@ -1841,6 +1852,6 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
   </section>
 </dialog>
 
-<script src="atlas.js?v=c177a85b77d4" defer></script>
+<script src="atlas.js?v=dbb5de4f396e" defer></script>
 </body>
 </html>
