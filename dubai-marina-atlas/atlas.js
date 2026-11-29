@@ -1776,13 +1776,18 @@ function marinaPost(renderer) {
   const quadScene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const vert='varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}';
   const make=(fs,uniforms)=>new T.ShaderMaterial({uniforms,vertexShader:vert,fragmentShader:'varying vec2 st;\n'+fs,depthTest:false,depthWrite:false});
-  const blur=make(`uniform sampler2D source;uniform vec2 direction;uniform float extract;
-    vec3 tap(vec2 p){vec3 c=texture2D(source,p).rgb;float l=max(max(c.r,c.g),c.b);return c*mix(1.,smoothstep(.88,2.7,l),extract);}
-    void main(){vec3 v=tap(st)*.227027;v+=(tap(st+direction*1.3846)+tap(st-direction*1.3846))*.316216;
-    v+=(tap(st+direction*3.23077)+tap(st-direction*3.23077))*.07027;gl_FragColor=vec4(v,1.);}`,
-    {source:{value:null},direction:{value:new T.Vector2()},extract:{value:1}});
+  // Свечение: сначала яркие места усредняются в четверть разрешения, потом размываются.
+  // Раньше размытие читало полный кадр с шагом четвертного и давало ступенчатые двойники краёв.
+  const down=make(`uniform sampler2D source;uniform vec2 texel;
+    vec3 tap(vec2 p){vec3 c=texture2D(source,p).rgb;float l=max(max(c.r,c.g),c.b);return c*smoothstep(.88,2.7,l);}
+    void main(){gl_FragColor=vec4((tap(st+texel*vec2(-1.,-1.))+tap(st+texel*vec2(1.,-1.))+tap(st+texel*vec2(-1.,1.))+tap(st+texel*vec2(1.,1.)))*.25,1.);}`,
+    {source:{value:null},texel:{value:new T.Vector2()}});
+  const blur=make(`uniform sampler2D source;uniform vec2 direction;
+    void main(){vec3 v=texture2D(source,st).rgb*.227027;v+=(texture2D(source,st+direction*1.3846).rgb+texture2D(source,st-direction*1.3846).rgb)*.316216;
+    v+=(texture2D(source,st+direction*3.23077).rgb+texture2D(source,st-direction*3.23077).rgb)*.07027;gl_FragColor=vec4(v,1.);}`,
+    {source:{value:null},direction:{value:new T.Vector2()}});
   const occlusion=a.clone();
-  const ambient=make(`uniform sampler2D zbuf;uniform vec2 projection;uniform vec2 pixels;uniform float logFar;uniform float nearRadius;
+  const ambient=make(`uniform sampler2D zbuf;uniform vec2 projection;uniform vec2 pixels;uniform float logFar;uniform float nearRadius;uniform float strength;
     float viewDepth(vec2 p){return exp2(texture2D(zbuf,p).x*logFar)-1.;}
     vec3 reconstruct(vec2 p,float depth){return vec3((p*2.-1.)*projection*depth,-depth);}
     void main(){
@@ -1801,15 +1806,19 @@ function marinaPost(renderer) {
         float horizon=max(0.,dot(n,delta)/max(.02,l)-.075);
         occ+=horizon*(1.-smoothstep(radius*.12,radius*1.38,l));
       }
-      float v=clamp(1.-occ*.18,.56,1.);gl_FragColor=vec4(v,v,v,1.);
-    }`,{zbuf:{value:hdr.depthTexture},projection:{value:new T.Vector2()},pixels:{value:new T.Vector2()},logFar:{value:1},nearRadius:{value:1.35}});
-  const composite=make(`uniform sampler2D colorPass;uniform sampler2D glow;uniform sampler2D ao;
-    void main(){vec3 c=texture2D(colorPass,st).rgb*texture2D(ao,st).r+texture2D(glow,st).rgb*.115;
+      float v=clamp(1.-occ*strength,.5,1.);gl_FragColor=vec4(v,v,v,1.);
+    }`,{zbuf:{value:hdr.depthTexture},projection:{value:new T.Vector2()},pixels:{value:new T.Vector2()},logFar:{value:1},nearRadius:{value:1.35},strength:{value:.18}});
+  const composite=make(`uniform sampler2D colorPass;uniform sampler2D glow;uniform sampler2D ao;uniform float glowGain;uniform float saturation;uniform vec3 tint;
+    void main(){vec3 c=texture2D(colorPass,st).rgb*texture2D(ao,st).r+texture2D(glow,st).rgb*glowGain;
+    c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,saturation)*tint;
     c*=1.-.085*dot(st-.5,st-.5);gl_FragColor=vec4(c,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-    }`,{colorPass:{value:hdr.texture},glow:{value:b.texture},ao:{value:occlusion.texture}});
+    }`,{colorPass:{value:hdr.texture},glow:{value:a.texture},ao:{value:occlusion.texture},glowGain:{value:.115},saturation:{value:1},tint:{value:new T.Vector3(1,1,1)}});
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),blur);quadScene.add(quad);
+  // Настройки кадра снаружи и в квартире: радиус и сила AO, свечение, насыщенность и оттенок.
+  const outside={aoRadius:1.35,aoStrength:.18,glow:.115,saturation:1,tint:[1,1,1]};
+  const inside={aoRadius:.14,aoStrength:.22,glow:.14,saturation:1.07,tint:[1.025,1,.965]};
   // overlay — интерьер поверх города той же камерой: глубина очищается, тени интерьера обновляются по флагу.
   function pass(target,scene,camera,overlay){
     renderer.setRenderTarget(target);renderer.render(scene,camera);
@@ -1819,23 +1828,28 @@ function marinaPost(renderer) {
     renderer.render(overlay.scene,camera);renderer.autoClear=clear;
   }
   function draw(scene,camera,overlay=null){
-    ambient.uniforms.nearRadius.value=overlay?.32:1.35;
+    // Интерьер: мелкий радиус и сильнее AO в углах, мягкое свечение окон и ламп, чуть тёплая насыщенная гамма.
+    const view=overlay?inside:outside;
+    ambient.uniforms.nearRadius.value=view.aoRadius;ambient.uniforms.strength.value=view.aoStrength;
+    composite.uniforms.glowGain.value=view.glow;composite.uniforms.saturation.value=view.saturation;composite.uniforms.tint.value.set(...view.tint);
     if(!enabled){pass(null,scene,camera,overlay);return;}
     if(w!==renderer.domElement.width||h!==renderer.domElement.height){
       w=renderer.domElement.width;h=renderer.domElement.height;hdr.setSize(w,h);
-      a.setSize(Math.max(2,w>>2),Math.max(2,h>>2));b.setSize(a.width,a.height);occlusion.setSize(Math.max(2,w>>1),Math.max(2,h>>1));
+      a.setSize(Math.max(2,w>>2),Math.max(2,h>>2));b.setSize(a.width,a.height);
     }
+    // В интерьере AO в полном разрешении: при половинном на краях мебели появлялись светлые ореолы.
+    const ow=overlay?w:Math.max(2,w>>1),oh=overlay?h:Math.max(2,h>>1);
+    if(occlusion.width!==ow||occlusion.height!==oh)occlusion.setSize(ow,oh);
     pass(hdr,scene,camera,overlay);
-    quad.material=blur;blur.uniforms.source.value=hdr.texture;blur.uniforms.extract.value=1;
-    blur.uniforms.direction.value.set(1/a.width,0);renderer.setRenderTarget(a);renderer.render(quadScene,cam);
-    blur.uniforms.source.value=a.texture;blur.uniforms.extract.value=0;
-    blur.uniforms.direction.value.set(0,1/b.height);renderer.setRenderTarget(b);renderer.render(quadScene,cam);
+    quad.material=down;down.uniforms.source.value=hdr.texture;down.uniforms.texel.value.set(1/w,1/h);renderer.setRenderTarget(a);renderer.render(quadScene,cam);
+    quad.material=blur;blur.uniforms.source.value=a.texture;blur.uniforms.direction.value.set(1/a.width,0);renderer.setRenderTarget(b);renderer.render(quadScene,cam);
+    blur.uniforms.source.value=b.texture;blur.uniforms.direction.value.set(0,1/b.height);renderer.setRenderTarget(a);renderer.render(quadScene,cam);
     quad.material=ambient;const slope=Math.tan(camera.fov*Math.PI/360);
     ambient.uniforms.projection.value.set(slope*camera.aspect,slope);ambient.uniforms.pixels.value.set(1/w,1/h);ambient.uniforms.logFar.value=Math.log2(camera.far+1);
     renderer.setRenderTarget(occlusion);renderer.render(quadScene,cam);
     quad.material=composite;renderer.setRenderTarget(null);renderer.render(quadScene,cam);
   }
-  return {draw,preset:q=>{enabled=q==='ultra'&&gl2;}};
+  return {draw,preset:q=>{enabled=q==='ultra'&&gl2;},inside};
 }
 
 ;
@@ -3878,7 +3892,6 @@ window.buildMarinaDorra = function (group, site, ground, catalog) {
   for (const material of clipMaterials) { material.clippingPlanes = clipPlanes; material.clipIntersection = true; }
   const clipAxes = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(a => new T.Vector3(...a));
   group.userData.dorraGround = ground;
-  group.userData.dorraSolids = solids;
   group.userData.dorraClip = (matrix, b) => {
     if (!matrix) { for (const plane of clipPlanes) { plane.normal.set(0, 1, 0); plane.constant = 1e6; } return; }
     const normals = new T.Matrix3().getNormalMatrix(matrix), point = new T.Vector3();
@@ -8419,7 +8432,7 @@ const DORRA_INTERIORS=[
     [15,[['B',4,4.6],['B',4,5.1],['L',7,6.2]],[['W',2.6,3],['W',2.6,3],['T',2,2.6],['U',3,3.3],['K',4.8,4.0]]]]},
   {id:'2b',at:[5, 21, 17],typical:'уровни 17–18',name:'2BR B · дуплекс',note:'Двусветная гостиная и семейная зона наверху',source:1670,bay:[['L','wide']],floors:[
     [14.4,[['L',6.4,5.8],['K',4.8,4.6],['U',3.2,3.8]],[['T',2.6,3],['D',5.8,4.4]]],
-    [14.4,[['V',6.4,5.8],['F',4.8,4.6],['W',3.2,3.8]],[['B',4,4.6],['W',3,3.4],['B',4.2,4.6]]]]},
+    [14.4,[['V',6.4,5.8],['B',4.2,4.6],['B',3.8,4.6]],[['F',4.8,4.4],['W',3,3.4],['W',3.2,3.8]]]]},
   {id:'2c',at:[2, 19, 7],typical:null,name:'2BR C',note:'Две спальни, три санузла и балкон у столовой',source:36423,bay:[['O','rect']],floors:[
     [14,[['B',3.8,5.4],['O',6.4,4.9],['B',3.8,5.4]],[['W',2.8,3.2],['U',3.7,3.6],['T',2.5,2.7],['W',2.8,3.2]]]]},
   {id:'2f',at:[2, 19, 10],typical:'уровни 9–12',name:'2BR F',note:'Два отдельных балкона у семейной зоны',source:1667,bay:[['O','split']],floors:[
@@ -8427,19 +8440,19 @@ const DORRA_INTERIORS=[
   {id:'3c',at:[2, 19, 11],typical:'уровни 9–12',name:'3BR C',note:'Два разнесённых балкона разной формы',source:1668,bay:[['L','angle'],['B2','rect']],floors:[
     [18.8,[['L',7,6.4],['B',4,4.6],['B',3.8,4.6],['B',4,5.3]],[['K',4.8,4],['W',3,3.6],['U',3,3.3],['T',2.2,2.9],['W',3,3.4]]]]},
   {id:'3d',at:[2, 19, 12],typical:'уровни 9–12',name:'3BR D',note:'Единый длинный балкон вдоль спален',source:1669,bay:[['B1+B2+B3','wide']],floors:[
-    [18.6,[['B',4.1,5.1],['B',3.8,5.1],['B',4,5.1],['K',4.8,3.9]],[['W',2.8,3],['T',2.2,3],['W',2.8,3.2],['O',7.4,6.4]]]]},
+    [19.3,[['B',4.1,5.1],['B',3.8,5.1],['B',4,5.1],['O',7.4,6.4]],[['W',2.8,3],['T',2.2,3],['W',2.8,3.2],['K',4.8,3.9]]]]},
   {id:'3du',at:[5, 21, 14],typical:null,name:'3BR · дуплекс',note:'Спальня внизу и две наверху',source:DORRA_BROCHURE+'#page=10',bay:[['O','angle']],floors:[
     [16.4,[['O',7.4,5.8],['B',4.8,5.4],['U',4.2,3.6]],[['W',2.8,3],['D',5.8,4.2]]],
     [16.4,[['V',7.4,5.8],['B',4.8,5.4],['B',4.2,4.8]],[['F',6.8,4.6],['W',3.2,3.5],['W',3.2,3.5]]]]},
   {id:'garden',at:[3, 4, 3],typical:null,name:'3BR · садовая терраса',note:'Сад вдоль гостиной и двух спален',source:DORRA_BROCHURE+'#page=10',bay:[['B1+O+B2','garden']],floors:[
-    [17.6,[['B',4.3,5.1],['O',8.8,5.1],['B',4.5,5.1]],[['U',3,3.5],['W',3.3,3.6],['B',4.6,5.4],['W',3.1,3.8],['T',2.5,2.8]]]]},
+    [22.2,[['B',4.3,5.1],['O',8.8,5.1],['B',4.5,5.1],['B',4.6,5.4]],[['U',3,3.5],['W',3.3,3.6],['W',3.1,3.8],['T',2.5,2.8]]]]},
   {id:'pent',at:[20, 22, 21],typical:null,name:'Пентхаус',note:'Один демонстрационный уровень и угловая терраса',source:'https://www.cayan.net/projects/dorrabay/',bay:[['O','pent'],['B2','rect']],floors:[
     [21.3,[['O',9,7.2],['B',4.3,5.3],['B',4,5.8],['B',4,4.9]],[['D',6.1,4.9],['U',2.9,3.6],['W',3.4,3.7],['W',3.4,3.7],['T',2.5,2.8]]]]},
   {id:'villa',at:[3, 3, 3],typical:null,name:'Таунхаус / дуплекс-вилла',note:'Садовая терраса, столовая и лестница',source:DORRA_BROCHURE+'#page=14',bay:[['L','garden']],floors:[
     [12.2,[['L',6.4,5.5],['D',5.8,4.6]],[['K',4.8,4.2],['T',2.5,3],['U',3.4,3.6]]],
     [12.2,[['B',4,5.5],['B',4.2,4.6],['B',4,4.6]],[['F',5.8,4.9],['W',3,3.4],['W',3.4,3.4]]]]},
   {id:'4',at:[2, 19, 15],typical:null,name:'4BR',note:'Четыре спальни, два крыла и широкая терраса',source:'https://www.propertyindex.ae/dubai/dubai-marina-dorra-bay',bay:[['O+B2','wide']],floors:[
-    [21,[['B',4.1,5.8],['O',8,5.9],['B',4.5,5.9],['B',4.4,4.8]],[['W',2.9,3.4],['W',2.9,3.4],['B',4.5,5.5],['W',3,3.6],['U',3.6,4.0],['T',2.5,3]]]]}
+    [25.5,[['B',4.1,5.8],['O',8,5.9],['B',4.5,5.9],['B',4.4,4.8],['B',4.5,5.5]],[['W',2.9,3.4],['W',2.9,3.4],['W',3,3.6],['U',3.6,4.0],['T',2.5,3]]]]}
 ];
 
 ;
@@ -8476,28 +8489,38 @@ function buildDorraInterior(T,plan,textures={},options={}){
   const unit=new T.BoxGeometry(1,1,1),cache=new Map();
   const std=(color,roughness=.85,extra={})=>new T.MeshStandardMaterial({color,roughness,...extra});
   const M={
-    wall:std(0xf1ebe2,.93),ceiling:std(0xfbf9f4,.97),
-    oak:std(0xe8d3b8,.56,{map:textures.oak||null}),
+    wall:std(0xf2ece3,.92,{bumpMap:textures.plaster||null,bumpScale:.45}),ceiling:std(0xfbf9f4,.97),
+    oak:std(0xe6d0b3,.42,{map:textures.oak||null}),
     tile:std(0xf1e8dc,.34,{map:textures.tile||null,bumpMap:textures.grout||null,bumpScale:.7}),
     wet:std(0xefe9e1,.28,{map:textures.tile||null,bumpMap:textures.grout||null,bumpScale:.7}),
     deck:std(0xe7ddcd,.66,{map:textures.tile||null,bumpMap:textures.grout||null,bumpScale:.9}),
     walnut:std(0x6b4935,.6),oakwood:std(0xc59c6e,.58),lacquer:std(0xebe6de,.4),
-    fabric:std(accent,.97),linen:std(0xeee4d2,.97),white:std(0xf7f6f2,.3),stone:std(0xe8e2d8,.22),
+    fabric:std(accent,.97,{bumpMap:textures.weave||null,bumpScale:.6}),linen:std(0xeee4d2,.97,{bumpMap:textures.weave||null,bumpScale:.5}),
+    white:std(0xf7f6f2,.3),stone:std(0xe8e2d8,.22),
     steel:std(0xbab5ac,.26,{metalness:.9}),dark:std(0x2a2e2d,.45,{metalness:.35}),frame:std(0x30332f,.4,{metalness:.55}),
     leaf:std(0x527d47,.82,{flatShading:true}),leaf2:std(0x3d6942,.86,{flatShading:true}),bark:std(0x6f5a46,.9),
-    pot:std(0xd8cdbf,.7),soil:std(0x4b3a2b,1),rug:std(rugTone,1),curtain:std(0xf4efe6,1),screen:std(0x121517,.22,{metalness:.4}),
-    art:std(0xd7b07a,.9),art2:std(accent,.9),
-    lamp:std(0xfff4e1,.55,{emissive:0xffd29a,emissiveIntensity:0}),
+    pot:std(0xd8cdbf,.7),soil:std(0x4b3a2b,1),rug:std(rugTone,1,{map:textures.rug||null}),
+    curtain:std(0xd6cab8,1,{side:T.DoubleSide,bumpMap:textures.weave||null,bumpScale:.4}),screen:std(0x121517,.22,{metalness:.4}),
+    art:std(0xffffff,.85,{map:textures.art?.[index%textures.art.length]||null}),art2:std(accent,.9),
+    lamp:std(0xfff4e1,.55,{emissive:0xffd29a,emissiveIntensity:0}),lampOn:std(0xfff4e1,.55,{emissive:0xffd29a,emissiveIntensity:1.4}),
+    // Невидимая плита над балконом: в кадре настоящий балкон этажа выше из модели здания, а тень даёт она.
+    shade:new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}),
     glass:new T.MeshPhysicalMaterial({color:0xe4f0f0,roughness:.05,transparent:true,opacity:.05,depthWrite:false,side:T.DoubleSide}),
     rail:new T.MeshPhysicalMaterial({color:0xcfe3e3,roughness:.08,transparent:true,opacity:.08,depthWrite:false,side:T.DoubleSide}),
     mirror:std(0xc4c9c7,.13,{metalness:1})
   };
   M.oak.userData.tile=1.05;M.tile.userData.tile=.9;M.wet.userData.tile=.6;M.deck.userData.tile=1;
-  const shiny=[[M.mirror,.5],[M.steel,.7],[M.white,.3],[M.stone,.3],[M.glass,.16],[M.rail,.2],[M.screen,.5],[M.wet,.25],[M.tile,.18],[M.lacquer,.15]];
+  M.wall.userData.tile=1.6;M.fabric.userData.tile=.18;M.linen.userData.tile=.18;M.curtain.userData.tile=.2;M.rug.userData.tile=2.4;
+  const shiny=[[M.mirror,.5],[M.steel,.7],[M.white,.3],[M.stone,.3],[M.glass,.16],[M.rail,.2],[M.screen,.5],[M.wet,.25],[M.tile,.18],[M.lacquer,.15],[M.oak,.22]];
 
+  function folds(w,h){
+    const g=new T.PlaneGeometry(w,h,24,1),pos=g.attributes.position;
+    for(let i=0;i<pos.count;i++)pos.setZ(i,.032*Math.sin(pos.getX(i)/w*Math.PI*7));
+    g.computeVertexNormals();return g;
+  }
   function geo(kind,...a){
     const key=kind+a.map(v=>Math.round(v*1000)).join(',');
-    if(!cache.has(key))cache.set(key,kind==='r'?dorraRoundedBox(T,...a):kind==='c'?new T.CylinderGeometry(a[0],a[1],a[2],a[3]):new T.IcosahedronGeometry(a[0],1));
+    if(!cache.has(key))cache.set(key,kind==='r'?dorraRoundedBox(T,...a):kind==='c'?new T.CylinderGeometry(a[0],a[1],a[2],a[3]):kind==='f'?folds(...a):new T.IcosahedronGeometry(a[0],1));
     return cache.get(key);
   }
   function mesh(geometry,material,x,y,z,ry=0,shadow=true){
@@ -8543,17 +8566,20 @@ function buildDorraInterior(T,plan,textures={},options={}){
       mesh(geo('i',r),alt?M.leaf2:M.leaf,x+dx,y+dy,z+dz);
     block(x-.34,x+.34,z-.34,z+.34,y,y+.7);
   }
-  function lamp(x,y,z,area){lamps.push({x,y,z,area});}
+  function lamp(x,y,z,area,always=false){lamps.push({x,y,z,area,always});}
+  const skylights=[],fronts=[];
 
   function furnish(rm,tall){
     const {x1,x2,y,front,outer,type}=rm,w=x2-x1,d=Math.abs(rm.z2-rm.z1),s=front?1:-1,ceil=(tall?stage*2:stage)-.315;
+    // Комнаты без окон (внутри корпуса) освещены лампами и днём.
+    const dark=!front||'WTU'.includes(type),glow=dark?M.lampOn:M.lamp,lamp=(x,yy,z,area)=>lamps.push({x,y:yy,z,area,always:dark});
     const X=u=>x1+u,Z=v=>outer+s*v;
     const part=(u,v,bottom,bw,bh,bd,material,r=0)=>r?soft(X(u),y+bottom+bh/2,Z(v),bw,bh,bd,r,material):box(X(u),y+bottom+bh/2,Z(v),bw,bh,bd,material);
     const solid=(u,v,bw,bd,h)=>{const zz=Z(v);block(X(u)-bw/2,X(u)+bw/2,zz-bd/2,zz+bd/2,y,y+h);};
     const legs=(u,v,bw,bd,h,inset=.05,r=.018)=>{for(const a of [-1,1])for(const b of [-1,1])cyl(X(u+a*(bw/2-inset)),y+h/2,Z(v+b*(bd/2-inset)),r,r,h,M.dark,8);};
     const rug=(u,v,rw,rd)=>{const m=soft(X(u),y+.007,Z(v),rw,.014,rd,.006,M.rug);m.castShadow=false;};
     const downlights=(count)=>{
-      if(!tall)for(let i=0;i<count;i++)cyl(X(w*(i+1)/(count+1)),y+ceil-.012,Z(d*.5),.065,.065,.02,M.lamp,16);
+      if(!tall)for(let i=0;i<count;i++)cyl(X(w*(i+1)/(count+1)),y+ceil-.012,Z(d*.5),.065,.065,.02,glow,16);
     };
     function cabinet(u,v,bw,bh,bd,top=M.stone){
       part(u,v,.08,bw,bh-.08,bd,M.lacquer);part(u,v,0,bw-.04,.08,bd-.06,M.dark);
@@ -8592,16 +8618,14 @@ function buildDorraInterior(T,plan,textures={},options={}){
       solid(u,v,len,.94,.81);
       if(pendant){
         cyl(X(u),y+(ceil+2.05)/2,Z(v),.006,.006,ceil-2.05,M.dark,6);
-        cyl(X(u),y+1.98,Z(v),.07,.3,.22,M.lamp,24);
+        cyl(X(u),y+1.98,Z(v),.07,.3,.22,glow,24);
         lamp(X(u),y+1.85,Z(v),2);
       }
     }
     function art(v,size=1.3){
       const ax=X(.1);
-      box(ax,y+1.62,Z(v),.05,size*.66,size,M.walnut);
-      box(ax+.028,y+1.62,Z(v),.01,size*.6,size*.94,M.linen);
-      box(ax+.036,y+1.5,Z(v-size*.16),.008,size*.28,size*.4,M.art2);
-      box(ax+.037,y+1.72,Z(v+size*.2),.008,size*.3,size*.34,M.art);
+      box(ax,y+1.62,Z(v),.05,size*.7,size*.98,M.walnut);
+      box(ax+.029,y+1.62,Z(v),.012,size*.64,size*.92,M.art,false);
     }
     if('LOF'.includes(type)){
       const len=Math.min(2.6,w-1.45),su=.38+len/2,sv=Math.min(2.4,d-.9);
@@ -8609,7 +8633,7 @@ function buildDorraInterior(T,plan,textures={},options={}){
       sofa(su,sv,len);coffee(su,Math.max(.95,sv-1.25));
       plant(X(w-.5),y,Z(.6));
       art(d*.52);
-      cyl(X(.2),y+.75,Z(sv),.015,.015,1.5,M.dark,8);cyl(X(.2),y+1.55,Z(sv),.12,.17,.26,M.lamp,20);cyl(X(.2),y+.012,Z(sv),.13,.13,.024,M.dark,16);
+      cyl(X(.2),y+.75,Z(sv),.015,.015,1.5,M.dark,8);cyl(X(.2),y+1.55,Z(sv),.12,.17,.26,glow,20);cyl(X(.2),y+.012,Z(sv),.13,.13,.024,M.dark,16);
       lamp(X(.2),y+1.5,Z(sv),1);
       if(type==='O'){
         const run=Math.min(3.3,d-1.55),cv=d-.43-run/2;
@@ -8639,7 +8663,7 @@ function buildDorraInterior(T,plan,textures={},options={}){
         const nv=bv+dv*(bw/2+.27);
         if(nv<.3||nv>d-.3)continue;
         part(.33,nv,.0,.4,.5,.38,M.walnut,.015);
-        cyl(X(.33),y+.6,Z(nv),.012,.05,.16,M.dark,10);cyl(X(.33),y+.76,Z(nv),.09,.12,.17,M.lamp,18);
+        cyl(X(.33),y+.6,Z(nv),.012,.05,.16,M.dark,10);cyl(X(.33),y+.76,Z(nv),.09,.12,.17,glow,18);
         solid(.33,nv,.4,.38,.55);
       }
       rug(.18+bl*.6,bv,1.5,bw+1.2);
@@ -8657,7 +8681,7 @@ function buildDorraInterior(T,plan,textures={},options={}){
         const iw=Math.min(2,w-2.7);
         cabinet(w/2,d*.52,iw,.92,.9);
         for(const du of [-.45,.45]){cyl(X(w/2+du),y+.38,Z(d*.52+.62),.17,.17,.05,M.fabric,16);cyl(X(w/2+du),y+.19,Z(d*.52+.62),.02,.02,.38,M.dark,8);}
-        for(const du of [-.5,.5]){cyl(X(w/2+du),y+(ceil+2.1)/2,Z(d*.52),.005,.005,ceil-2.1,M.dark,6);cyl(X(w/2+du),y+2.03,Z(d*.52),.05,.13,.16,M.lamp,18);}
+        for(const du of [-.5,.5]){cyl(X(w/2+du),y+(ceil+2.1)/2,Z(d*.52),.005,.005,ceil-2.1,M.dark,6);cyl(X(w/2+du),y+2.03,Z(d*.52),.05,.13,.16,glow,18);}
         lamp(X(w/2),y+1.9,Z(d*.52),2);
       }
       downlights(2);lamp(X(w*.5),y+2.7,Z(d*.5),w*d);
@@ -8670,7 +8694,7 @@ function buildDorraInterior(T,plan,textures={},options={}){
       part(w-.4,vv,.66,.4,.12,.6,M.white,.04);
       cyl(X(w-.16),y+.86,Z(vv),.012,.012,.2,M.steel,8);
       box(X(w-.11),y+1.55,Z(vv),.012,.8,1.0,M.mirror,false);
-      box(X(w-.13),y+2.0,Z(vv),.03,.04,.9,M.lamp,false);
+      box(X(w-.13),y+2.0,Z(vv),.03,.04,.9,glow,false);
       part(.42,tv,.0,.38,.42,.56,M.white,.12);part(.2,tv,.4,.16,.38,.42,M.white,.04);
       solid(.4,tv,.5,.62,.72);
       if(type==='W'){
@@ -8700,7 +8724,7 @@ function buildDorraInterior(T,plan,textures={},options={}){
       for(const [offset,level] of [[-.56,3.9],[0,4.38],[.62,4.78]]){
         const cx=(x1+x2)/2+offset,cz=(rm.z1+rm.z2)/2;
         cyl(cx,y+(level+stage*2-.31)/2,cz,.006,.006,stage*2-.31-level,M.dark,6);
-        cyl(cx,y+level,cz,.16,.16,.34,M.lamp,22);
+        cyl(cx,y+level,cz,.16,.16,.34,glow,22);
       }
       lamp((x1+x2)/2,y+4.2,(rm.z1+rm.z2)/2,3);
     }
@@ -8738,9 +8762,10 @@ function buildDorraInterior(T,plan,textures={},options={}){
     line(last,z,x2,z,y,height);
     if('LOFB'.includes(type)){
       const ch=Math.min(height,stage)-.32;
-      for(const xx of [x1+.3,x2-.3])soft(xx,y+.02+ch/2,z+inward*.16,.46,ch,.07,.03,M.curtain);
-      box((x1+x2)/2,y+ch+.06,z+inward*.16,x2-x1-.2,.03,.03,M.dark);
+      for(const xx of [x1+.34,x2-.34])mesh(geo('f',.56,ch),M.curtain,xx,y+.03+ch/2,z+inward*.17,front?0:Math.PI);
+      box((x1+x2)/2,y+ch+.07,z+inward*.17,x2-x1-.2,.03,.03,M.dark);
     }
+    skylights.push({x:(x1+x2)/2,y,z,w:x2-x1,d:Math.abs(room.z2-room.z1),inward});
   }
 
   function terrace(list,kind){
@@ -8756,8 +8781,9 @@ function buildDorraInterior(T,plan,textures={},options={}){
       const geometry=new T.ExtrudeGeometry(shape,{depth:.2,bevelEnabled:false});
       const floor=mesh(geometry,M.deck,0,y-.2,0);floor.rotation.x=-Math.PI/2;floor.castShadow=false;
       if(!open){
-        const soffit=mesh(geometry,M.ceiling,0,y+stage-.24,0);soffit.rotation.x=-Math.PI/2;
+        const soffit=mesh(geometry,M.shade,0,y+stage-.2,0);soffit.rotation.x=-Math.PI/2;soffit.receiveShadow=false;
       }
+      fronts.push(Math.min(leftZ,rightZ));
       floors.push((x,zz)=>x>=l+.09&&x<=r-.09&&zz<=z+.001&&zz>=back(x)+radius?y:null);
       rail(l,z,l,leftZ,y);rail(l,leftZ,r,rightZ,y);rail(r,rightZ,r,z,y);
       block(l-.04,l+.04,leftZ,z,y,y+1.12);block(r-.04,r+.04,rightZ,z,y,y+1.12);
@@ -8840,8 +8866,8 @@ function buildDorraInterior(T,plan,textures={},options={}){
     }
     line(0,0,0,gallery,y,stage-.18);
     if(!duplex)line(width,0,width,gallery,y,stage-.18);
-    for(let k=1;k*2.4<width;k++)cyl(k*2.4,y+stage-.222,gallery/2,.06,.06,.02,M.lamp,16);
-    lamp(width*.3,y+2.6,gallery/2,1);
+    for(let k=1;k*2.4<width;k++)cyl(k*2.4,y+stage-.222,gallery/2,.06,.06,.02,M.lampOn,16);
+    lamp(width*.3,y+2.6,gallery/2,1,true);
     rooms.push({name:duplex?(floorIndex?'Верхняя галерея':'Нижняя галерея'):'Галерея',x:width*.51,z:gallery*.55,y,yaw:-Math.PI/2,type:'gallery'});
   }
   {
@@ -8890,8 +8916,19 @@ function buildDorraInterior(T,plan,textures={},options={}){
         line(x,prev.outer,x,outer,y,height);
       }else line(x,z1,x,z2,y,height);
     }
-    if('WTU'.includes(type))line(x1,outer,x2,outer,y,height);
+    // Окна только на фасадной стороне: тыльная сторона квартиры выходит в коридор и ядро корпуса.
+    if('WTU'.includes(type)||!front)line(x1,outer,x2,outer,y,height);
     else frontage(rm,openings,height);
+    if(!'WT'.includes(type)){
+      const into=front?1:-1,inset=.087;
+      const skirt=(xa,za,xb,zb)=>{const length=Math.hypot(xb-xa,zb-za);if(length>.05)box((xa+xb)/2,y+.045,(za+zb)/2,length,.09,.014,M.lacquer,false).rotation.y=-Math.atan2(zb-za,xb-xa);};
+      const za=Math.min(z1,z2)+.08,zb=Math.max(z1,z2)-.08,tz=threshold-into*inset,oz=outer+into*inset;
+      skirt(x1+inset,za,x1+inset,zb);skirt(x2-inset,za,x2-inset,zb);
+      skirt(x1+.08,tz,l-.03,tz);skirt(r+.03,tz,x2-.08,tz);
+      let from=x1+.08;
+      for(const o of front&&!'WTU'.includes(type)?[...openings].sort((a,b)=>a-b):[]){skirt(from,oz,o-.63,oz);from=o+.63;}
+      skirt(from,oz,x2-.08,oz);
+    }
     furnish(rm,tall);
   }
   let stair=null;
@@ -8916,19 +8953,25 @@ function buildDorraInterior(T,plan,textures={},options={}){
     block(x,end,half-.035,half+.035,stage,stage+1.08);
     line(x,0,x,half,stage,stage-.21);
     line(x,half,x,gallery,0,stage-.21);
-    cyl((x+e)/2,top-.9,gallery/2,.006,.006,1.6,M.dark,6);cyl((x+e)/2,top-1.75,gallery/2,.22,.22,.3,M.lamp,24);
-    lamp((x+e)/2,top-1.9,gallery/2,4);
+    cyl((x+e)/2,top-.9,gallery/2,.006,.006,1.6,M.dark,6);cyl((x+e)/2,top-1.75,gallery/2,.22,.22,.3,M.lampOn,24);
+    lamp((x+e)/2,top-1.9,gallery/2,4,true);
     for(const [label,xx,zz,y,yaw] of [
       ['Лестница снизу',x-.70,.82,0,-Math.PI/2],['Лестница сверху',end+.69,.82,stage,Math.PI/2]
     ])rooms.push({name:label,x:xx,z:zz,y,yaw,type:'stairs'});
     stair=e;
   }
 
-  // Ночное освещение: по одному точечному источнику на крупные помещения.
-  const lights=[];
-  lamps.sort((a,b)=>b.area-a.area).slice(0,options.lights??9).forEach(({x,y,z})=>{
-    const light=new T.PointLight(0xffd7a6,0,9,2);light.position.set(x,y,z);root.add(light);lights.push(light);
-  });
+  // Лампы: вечером в комнатах с окнами, постоянно — во внутренних помещениях без окон.
+  const lights=[],spots=[],largest=(list,n)=>[...list].sort((a,b)=>b.area-a.area).slice(0,n);
+  for(const {x,y,z,always} of [...largest(lamps.filter(l=>!l.always),options.lights??6),...largest(lamps.filter(l=>l.always),options.always??3)]){
+    const light=new T.PointLight(0xffd7a6,0,9,2);light.position.set(x,y,z);light.userData.always=always;root.add(light);lights.push(light);
+  }
+  // Небесный свет: мягкий конус из каждого крупного окна внутрь, без теней — свет гаснет вглубь комнаты.
+  for(const {x,y,z,w,d,inward} of [...skylights].sort((a,b)=>b.w*b.d-a.w*a.d).slice(0,options.sky??5)){
+    const spot=new T.SpotLight(0xffffff,0,d+9,Math.min(1.1,.6+w*.05),1,2);
+    spot.position.set(x,y+2.2,z-inward*2.3);spot.target.position.set(x,y+.15,z+inward*d*.62);
+    root.add(spot,spot.target);spots.push(spot);
+  }
 
   // Сшиваем статическую геометрию по материалам: десятки вызовов отрисовки вместо сотен.
   root.updateMatrixWorld(true);
@@ -8988,7 +9031,7 @@ function buildDorraInterior(T,plan,textures={},options={}){
   }
   const start=rooms.find(r=>r.y===0&&'LO'.includes(r.type));
   const width=Math.max(...plan.floors.map(f=>f[0]),stair||0);
-  const north=Math.min(...descriptors.map(r=>r.z1),...rooms.filter(r=>r.type==='outside').map(r=>r.outer-5));
+  const north=Math.min(...descriptors.map(r=>r.z1),...fronts);
   const south=Math.max(...descriptors.map(r=>r.z2));
   const bounds={x1:-.4,x2:width+.4,z1:north-.4,z2:south+.4,y1:-.45,y2:plan.floors.length*stage+.05};
   function dispose(){
@@ -8998,9 +9041,10 @@ function buildDorraInterior(T,plan,textures={},options={}){
   }
   // К фасаду встаёт сторона с балконом: середина первого балкона на линии остекления.
   const bay=plan.bay[0][0].split('+').map(key=>descriptors.find(r=>r.key===key&&r.y===0));
-  // Модель здания рисуется только ниже квартиры: на её уровне и выше изнанка корпуса попадала бы в окна.
-  const clip={x1:-400,x2:400,y1:bounds.y1,y2:400,z1:-400,z2:400};
-  return {scene,root,rooms,start,walk,dispose,lights,glow:M.lamp,shiny,bounds,clip,stage,
+  // Из модели здания вырезается только объём квартиры с балконами: соседние квартиры, балкон этажа выше
+  // и нижние этажи остаются в кадре как в настоящем доме. Перекрытие этажа выше не режется.
+  const clip={...bounds,y2:plan.floors.length*stage-.25};
+  return {scene,root,rooms,start,walk,dispose,lights,spots,glow:M.lamp,glowOn:M.lampOn,shiny,bounds,clip,stage,
     anchor:{x:(bay[0].x1+bay.at(-1).x2)/2,z:bay[0].outer}};
 }
 
@@ -9016,8 +9060,8 @@ function createDorraWalk(T,renderer,atlas){
   const camera=new T.PerspectiveCamera(60,1,.05,9300),eye=1.62;
   const buttons=new Map(),keys=new Set(),held=new Map(),textures={};
   const player={x:0,y:0,z:0,yaw:0,pitch:0};
-  let model=null,lastType=null,pointer=null,eyeY=eye,level=0,side='canal',shadowDirty=true,reach=12,placement=null,cap=null;
-  const capMaterial=new T.MeshStandardMaterial({color:0xd6cfc3,roughness:.88});
+  let model=null,lastType=null,pointer=null,eyeY=eye,level=0,side='canal',shadowDirty=true,reach=12,placement=null,zoom=1,pinch=0;
+  const touches=new Map();
   const overlay={scene:null,shadow:false};
   const pad=[...sceneUI.querySelectorAll('[data-step]')];
   const sun=new T.DirectionalLight(0xffffff,0),hemi=new T.HemisphereLight(0xffffff,0xe6ded2,1),ambient=new T.AmbientLight(0xfff2e2,.2);
@@ -9066,10 +9110,40 @@ function createDorraWalk(T,renderer,atlas){
       const t=loader.load(window.MarinaAssets?.[name]||'assets/'+name,undefined,undefined,()=>{});
       t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=aniso;textures[key]=t;
     }
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
-    const g=canvas.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,256,256);g.fillStyle='#7d7d7d';g.fillRect(0,0,256,3);g.fillRect(0,0,3,256);
-    textures.grout=new T.CanvasTexture(canvas);textures.grout.wrapS=textures.grout.wrapT=T.RepeatWrapping;textures.grout.anisotropy=aniso;
+    let seed=20261129;
+    const rand=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+    const paint=(size,draw,color=false)=>{
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=size;draw(canvas.getContext('2d'),size);
+      const t=new T.CanvasTexture(canvas);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=aniso;if(color)t.colorSpace=T.SRGBColorSpace;return t;
+    };
+    textures.grout=paint(256,(g,n)=>{g.fillStyle='#fff';g.fillRect(0,0,n,n);g.fillStyle='#7d7d7d';g.fillRect(0,0,n,3);g.fillRect(0,0,3,n);});
+    // Штукатурка, ткань и ковёр — процедурные карты, чтобы свет у окна ложился с фактурой.
+    textures.plaster=paint(256,(g,n)=>{
+      g.fillStyle='#808080';g.fillRect(0,0,n,n);g.filter='blur(1.2px)';
+      for(let i=0;i<5200;i++){const v=110+rand()*40|0;g.fillStyle=`rgba(${v},${v},${v},.5)`;g.beginPath();g.arc(rand()*n,rand()*n,1+rand()*3.2,0,7);g.fill();}
+    });
+    textures.weave=paint(64,(g,n)=>{
+      g.fillStyle='#7a7a7a';g.fillRect(0,0,n,n);
+      for(let i=0;i<n;i+=4){g.fillStyle=i%8?'#9a9a9a':'#5c5c5c';g.fillRect(i,0,2,n);g.fillStyle=i%8?'#8c8c8c':'#666';g.fillRect(0,i+1,n,2);}
+    });
+    textures.rug=paint(512,(g,n)=>{
+      g.fillStyle='#e6e6e6';g.fillRect(0,0,n,n);g.strokeStyle='#bdbdbd';g.lineWidth=10;
+      for(let i=-n;i<n*2;i+=64){g.beginPath();g.moveTo(i,0);g.lineTo(i+n/2,n);g.stroke();g.beginPath();g.moveTo(i+n/2,0);g.lineTo(i,n);g.stroke();}
+      g.strokeStyle='#cfcfcf';g.lineWidth=26;g.strokeRect(20,20,n-40,n-40);
+    },true);
+    // Абстрактные полотна для картин: три палитры, одна на квартиру по кругу.
+    textures.art=[['#e9dcc6','#c96f4a','#2f4f5a','#d9a441'],['#e7e4dc','#4f6d7a','#a8b8a0','#20262b'],['#efe2d0','#7d4f6b','#e0a07a','#35574f']].map(colors=>paint(512,(g,n)=>{
+      g.fillStyle=colors[0];g.fillRect(0,0,n,n);
+      for(let i=0;i<9;i++){
+        g.fillStyle=colors[1+i%3];g.globalAlpha=.55+rand()*.4;
+        if(i%3===0){g.beginPath();g.arc(rand()*n,rand()*n,40+rand()*130,0,7);g.fill();}
+        else if(i%3===1)g.fillRect(rand()*n*.7,rand()*n*.7,60+rand()*200,18+rand()*120);
+        else{g.lineWidth=6+rand()*16;g.strokeStyle=g.fillStyle;g.beginPath();g.arc(rand()*n,rand()*n,80+rand()*160,rand()*3,rand()*3+2.5);g.stroke();}
+      }
+      g.globalAlpha=1;
+    },true));
   }
+  const compass=b=>['С','ССВ','СВ','ВСВ','В','ВЮВ','ЮВ','ЮЮВ','Ю','ЮЮЗ','ЮЗ','ЗЮЗ','З','ЗСЗ','СЗ','ССЗ'][Math.round(b/22.5)%16];
   function place(){
     const list=atlas.dorra.floors.get(level)||atlas.dorra.floors.get(10)||[{glassX:-950,glassZ:1051,yaw:0,floorBase:6+(level-2)*3.5}];
     // У Dorra Bay канал к югу от башни (вода в 80–115 м): окна на канал смотрят по оси +z, yaw≈0.
@@ -9096,14 +9170,6 @@ function createDorraWalk(T,renderer,atlas){
     root.position.set(pick.glassX-tmp.x,atlas.dorra.ground+pick.floorBase,pick.glassZ-tmp.z);
     root.updateMatrixWorld(true);
     atlas.dorra.clip(root.matrixWorld,model.clip);
-    // Крыша разреза: модель здания нарисована только ниже квартиры, сверху её закрывает плоский верх по контуру корпуса.
-    if(cap){model.scene.remove(cap);cap.geometry.dispose();cap=null;}
-    const cut=pick.floorBase+model.clip.y1,rings=atlas.dorra.sections(cut);
-    if(rings.length){
-      if(!capMaterial.map){Object.assign(capMaterial,{map:textures.tile,bumpMap:textures.grout,bumpScale:.8});capMaterial.needsUpdate=true;}
-      cap=new T.Mesh(new T.ShapeGeometry(rings.map(ring=>new T.Shape(ring.map(([x,z])=>new T.Vector2(x,-z))))),capMaterial);
-      cap.rotation.x=-Math.PI/2;cap.position.y=atlas.dorra.ground+cut;cap.receiveShadow=true;model.scene.add(cap);
-    }
     const b=model.bounds;
     center.set((b.x1+b.x2)/2,(b.y1+b.y2)/2,(b.z1+b.z2)/2).applyMatrix4(root.matrixWorld);
     reach=Math.hypot(b.x2-b.x1,b.y2-b.y1,b.z2-b.z1)/2+1;
@@ -9112,7 +9178,8 @@ function createDorraWalk(T,renderer,atlas){
     placement={level,side,bearing:Math.round(((540-pick.yaw*180/Math.PI)%360+360)%360),fallback,height:Math.round(pick.floorBase)};
     const plan=lastType,text=levelsText(plan);
     by('interior-evidence').textContent=[
-      (plan.floors.length===2?'Уровни ':'Этаж ')+text(level)+' · окна '+sides[side]+(fallback?' (на этом уровне нет такой стороны)':''),
+      (plan.floors.length===2?'Уровни ':'Этаж ')+text(level)+' · окна '+sides[side]+(fallback?' (на этом уровне нет такой стороны)':'')+
+        ', '+compass(placement.bearing)+' '+placement.bearing+'° · пол на высоте '+placement.height+' м',
       plan.typical?'по брошюре '+plan.typical:'этаж выбран условно',
       typeof plan.source==='number'?'схема в открытом источнике':'схема не найдена'
     ].join(' · ');
@@ -9128,16 +9195,15 @@ function createDorraWalk(T,renderer,atlas){
   }
   function removeModel(){
     reset();
-    if(model){
-      if(cap){model.scene.remove(cap);cap.geometry.dispose();cap=null;}
-      model.scene.remove(sun,sun.target,hemi,ambient);model.dispose();atlas.dorra.clip(null);
-    }
+    if(model){model.scene.remove(sun,sun.target,hemi,ambient);model.dispose();atlas.dorra.clip(null);}
     model=null;overlay.scene=null;
   }
   function enter(plan){
     removeModel();loadTextures();
-    model=buildDorraInterior(T,plan,textures,{lights:atlas.balanced()?5:9});lastType=plan;
-    model.scene.add(sun,sun.target,hemi,ambient);
+    const balanced=atlas.balanced(),map=balanced?2048:4096;
+    model=buildDorraInterior(T,plan,textures,balanced?{lights:4,always:2,sky:3}:{lights:6,always:3,sky:5});lastType=plan;
+    if(sun.shadow.mapSize.x!==map){sun.shadow.mapSize.set(map,map);sun.shadow.map?.dispose();sun.shadow.map=null;}
+    model.scene.add(sun,sun.target,hemi,ambient);zoom=1;
     const [low,high,standard]=plan.at;
     level=standard;
     const text=levelsText(plan);
@@ -9214,10 +9280,18 @@ function createDorraWalk(T,renderer,atlas){
     });
   }
   look.addEventListener('pointerdown',e=>{
+    touches.set(e.pointerId,[e.clientX,e.clientY]);pinch=0;
     if(pointer||e.button!==0)return;
     pointer={id:e.pointerId,x:e.clientX,y:e.clientY};look.setPointerCapture(e.pointerId);
   });
+  look.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.min(1,Math.max(.35,zoom*Math.exp(Math.max(-250,Math.min(250,e.deltaY))*.0012)));},{passive:false});
   look.addEventListener('pointermove',e=>{
+    if(touches.has(e.pointerId))touches.set(e.pointerId,[e.clientX,e.clientY]);
+    if(touches.size>1){
+      const [a,b]=[...touches.values()],span=Math.hypot(a[0]-b[0],a[1]-b[1]);
+      if(pinch>0)zoom=Math.min(1,Math.max(.35,zoom*pinch/Math.max(1,span)));
+      pinch=span;return;
+    }
     if(pointer?.id!==e.pointerId)return;
     // Как в режиме окна и прогулке атласа: ведёте вправо — взгляд поворачивает вправо.
     player.yaw-=(e.clientX-pointer.x)*.0045;
@@ -9225,6 +9299,7 @@ function createDorraWalk(T,renderer,atlas){
     pointer.x=e.clientX;pointer.y=e.clientY;
   });
   for(const event of ['pointerup','pointercancel','lostpointercapture'])look.addEventListener(event,e=>{
+    touches.delete(e.pointerId);pinch=0;
     if(pointer?.id===e.pointerId)pointer=null;
   });
   function step(dt){
@@ -9249,14 +9324,16 @@ function createDorraWalk(T,renderer,atlas){
     sun.target.position.copy(center);sun.position.copy(center).addScaledVector(dir,reach+30);
     sun.target.updateMatrixWorld();sun.updateMatrixWorld();
     if(dir.distanceTo(lastSun)>.0015){lastSun.copy(dir);shadowDirty=true;}
+    // Заливка слабее, чем на улице: глубина комнаты темнее, свет идёт от окон (конусы небесного света).
     const day=1-night;
     hemi.color.copy(L.hemi.color).lerp(white,.35);
     hemi.groundColor.setRGB(.88,.84,.78).multiplyScalar(.3+.7*day);
-    hemi.intensity=.3+L.hemi.intensity*1.1;
-    ambient.intensity=.1+.16*day;
+    hemi.intensity=.2+L.hemi.intensity*.72;
+    ambient.intensity=.05+.1*day;
+    for(const spot of model.spots){spot.color.copy(L.hemi.color).lerp(white,.45);spot.intensity=day*L.hemi.intensity*15;}
     const lit=T.MathUtils.smoothstep(night,.22,.7);
-    for(const light of model.lights)light.intensity=lit*13;
-    model.glow.emissiveIntensity=lit*2.6;
+    for(const light of model.lights)light.intensity=(light.userData.always?Math.max(lit,.42):lit)*13;
+    model.glow.emissiveIntensity=lit*2.6;model.glowOn.emissiveIntensity=Math.max(lit,.55)*2.6;
     const env=atlas.scene.environment;
     for(const [material,amount] of model.shiny)if(material.envMap!==env){material.envMap=env;material.envMapIntensity=amount;material.needsUpdate=true;}
   }
@@ -9266,12 +9343,10 @@ function createDorraWalk(T,renderer,atlas){
     step(dt);
     eyeY+=(player.y+eye-eyeY)*Math.min(1,dt*13);
     if(Math.abs(player.y+eye-eyeY)<.002)eyeY=player.y+eye;
+    // Угол зрения близок к глазу (по горизонтали около 80°), колесом или щипком — приближение вида.
     const aspect=renderer.domElement.clientWidth/Math.max(1,renderer.domElement.clientHeight);
-    if(aspect!==camera.aspect){
-      camera.aspect=aspect;
-      camera.fov=Math.min(78,Math.max(50,2*Math.atan(1/aspect)*180/Math.PI));
-      camera.updateProjectionMatrix();
-    }
+    const fov=Math.min(75,Math.max(45,2*Math.atan(Math.tan(40*Math.PI/180)/aspect)*180/Math.PI))*zoom;
+    if(aspect!==camera.aspect||Math.abs(fov-camera.fov)>.01){camera.aspect=aspect;camera.fov=fov;camera.updateProjectionMatrix();}
     euler.set(player.pitch,player.yaw,0);turn.setFromEuler(euler);
     camera.quaternion.copy(model.root.quaternion).multiply(turn);
     camera.position.set(player.x,eyeY,player.z).applyMatrix4(model.root.matrixWorld);
@@ -9283,7 +9358,7 @@ function createDorraWalk(T,renderer,atlas){
   return {
     open(){sceneUI.hidden=true;catalog.hidden=false;dialog.removeAttribute('data-walking');atlas.onOpen();dialog.showModal();},
     get active(){return dialog.open;},get model(){return model;},get player(){return {...player};},
-    get placement(){return placement;},lightButtons,camera,update
+    get placement(){return placement;},get zoom(){return zoom;},lightButtons,camera,update
   };
 }
 
@@ -9892,8 +9967,7 @@ function createDorraWalk(T,renderer,atlas){
     }
     const interiors=createDorraWalk(T,renderer,{
       scene,light,
-      dorra:{ground:monuments.userData.dorraGround??1.5,floors:monuments.userData.dorraFloors||new Map(),clip:(matrix,bounds)=>monuments.userData.dorraClip?.(matrix,bounds),
-        sections:h=>(monuments.userData.dorraSolids||[]).filter(([bottom,top])=>bottom<h&&h<top).map(solid=>solid[2])},
+      dorra:{ground:monuments.userData.dorraGround??1.5,floors:monuments.userData.dorraFloors||new Map(),clip:(matrix,bounds)=>monuments.userData.dorraClip?.(matrix,bounds)},
       onOpen(){if(engine)engineGain.gain.value=0;resetInput();},
       onClose(toMap){prevTime=0;postShadow();update(0,true);if(toMap)setPanel('map');},
       setLight(id){setLight(id);},
@@ -10038,7 +10112,9 @@ function createDorraWalk(T,renderer,atlas){
         passage.update(elapsed+boatOffset,light.night);
         light.water.material.uniforms.time.value=elapsed*.46;
         light.shadows(pos.x,pos.z,0,pos.y);
-        renderer.info.reset();post.draw(scene,view.camera,view.overlay);
+        // Внутри квартиры глаз адаптируется к комнате: экспозиция выше, окна мягко пересвечены.
+        const exposure=renderer.toneMappingExposure;renderer.toneMappingExposure=exposure*1.07;
+        renderer.info.reset();post.draw(scene,view.camera,view.overlay);renderer.toneMappingExposure=exposure;
         return;
       }
       const realDt=Math.max(0,dt||0);
@@ -10101,7 +10177,7 @@ function createDorraWalk(T,renderer,atlas){
     loading.hidden=true;body.classList.add('ready');requestAnimationFrame(frame);
     if(surveyData.unavailable)note('Подробная геометрия не загрузилась. Показаны резервные модели по контурам.');
     // Стенд вызывает тот же игровой цикл в своей фоновой вкладке, где Chrome приостанавливает rAF.
-    window.MarinaAtlas={ready:true,update,interiors,camera,renderer,scene,world,catalog,labels,entries,traffic,places,nav,props,city,light,tram,frontage,
+    window.MarinaAtlas={ready:true,update,interiors,post,camera,renderer,scene,world,catalog,labels,entries,traffic,places,nav,props,city,light,tram,frontage,
       reconstruction,passage,get tour(){return tour?.phase||null;},get sunset(){return sunset?.progress??null;},screenEntry:(x,y)=>intersectAt(x,y).entry?.id||null,get inspected(){return cardEntry;},get overview(){return {x:focus.x,y:focus.y,z:focus.z,...drone};},get windowView(){return windowView;},get mode(){return mode;},get player(){return {...p};},get selection(){return selected;},get route(){return route;},get quality(){return quality;},get busy(){return lightChanging;}};
   }catch(err){failView(err);}
 })();
