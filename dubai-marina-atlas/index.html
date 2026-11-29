@@ -1256,6 +1256,9 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
 #dorra-interiors { position:fixed; inset:0; margin:0; padding:0; width:100%; height:100%; max-width:none; max-height:none; border:0; background:transparent; color:var(--text); overflow:hidden; }
 #dorra-interiors::backdrop { background:#071a1a9c; }
 #dorra-interiors[data-walking]::backdrop { background:transparent; }
+/* Во время прогулки виден только кадр: подписи, карточка и кнопки атласа за прозрачным диалогом скрыты. */
+body[data-interior] > :not(#explorer-surface):not(#dorra-interiors):not(script):not(.sprite),
+body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !important; transition:none !important; }
 #interior-catalog { max-width:950px; margin:var(--top) auto; margin-inline:max(var(--left), (100% - 950px) / 2); max-height:calc(100% - var(--top) - var(--bottom)); overflow:auto; border-radius:20px; padding:clamp(14px,3vw,28px); background:linear-gradient(150deg,#203d3a,#091a1d 65%); }
 .interior-catalog-head,.interior-hud { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
 #dorra-interiors h2 { margin:2px 0 0; font:500 clamp(22px,4vw,36px)/1.08 var(--serif); color:var(--title); }
@@ -1283,7 +1286,12 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
 .interior-navigation p { color:var(--muted); font-size:12px; margin:0 0 4px; }
 .interior-navigation > div { display:flex; align-items:center; gap:6px; }
 .interior-navigation label { padding:0 4px; font-size:12px; }
-#interior-room { min-width:0; max-width:215px; min-height:40px; background:#10282b; color:var(--text); border:1px solid var(--line-strong); border-radius:7px; font:inherit; padding:3px; }
+.interior-navigation select { min-width:0; max-width:215px; min-height:40px; background:#10282b; color:var(--text); border:1px solid var(--line-strong); border-radius:7px; font:inherit; padding:3px; }
+.interior-navigation > div + div { margin-top:6px; }
+.interior-light { flex-wrap:wrap; }
+.interior-light .btn { min-height:34px; padding:4px 9px; font-size:12px; }
+.interior-light .btn[aria-pressed="true"] { background:#3d6b5d; border-color:#8fc0aa; }
+.interior-short { display:none; }
 .interior-pad,.interior-touch { display:none; }
 @media (pointer:coarse), (max-width:650px) {
   .interior-foot { justify-content:space-between; }
@@ -1300,7 +1308,12 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
   .interior-hud { flex-direction:column; gap:5px; }
   .interior-buttons .btn { min-height:34px; font-size:12px; }
   .interior-navigation > div { flex-wrap:wrap; }
-  #interior-room { max-width:100%; width:100%; font-size:12px; }
+  .interior-navigation select { max-width:100%; flex:1 1 40%; font-size:12px; min-height:34px; }
+  .interior-navigation > div { gap:4px; }
+  .interior-light { flex-wrap:nowrap; }
+  .interior-light .btn { min-height:30px; padding:3px 6px; font-size:11px; flex:1 1 auto; justify-content:center; }
+  .interior-long { display:none; }
+  .interior-short { display:inline; }
   .interior-navigation [data-interior="start"] { min-height:32px; font-size:12px; }
 }
 </style>
@@ -1738,11 +1751,11 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
       <div><p class="eyebrow">Dorra Bay · Dubai Marina Atlas</p><h2 id="interior-title">Прогулка по интерьерам</h2></div>
       <button type="button" class="btn btn-glass" data-interior="exit">К карте</button>
     </header>
-    <p class="interior-disclosure">Концептуальные меблированные интерьеры по мотивам публичных типологий. Пропорции, ориентация и панорама созданы для прогулки.</p>
+    <p class="interior-disclosure">Меблированные интерьеры по мотивам публичных типологий. Квартира встаёт к фасаду Dorra Bay на выбранном этаже: за окнами — 3D-модель Марины из атласа, солнце и время суток совпадают с атласом. Положение квартиры на этаже, планировка без чертежа и мебель условны.</p>
     <div id="interior-types"></div>
     <details id="interior-sources">
       <summary>Источники типологий</summary>
-      <p>У буквенных типов есть опубликованные схемы. Для пяти редких форматов открытые материалы подтверждают название или комнатность, а схема для прогулки придумана целиком.</p>
+      <p>У буквенных типов есть опубликованные схемы. Для пяти редких форматов открытые материалы подтверждают название или комнатность, а схема для прогулки придумана целиком. Этажи по брошюре указаны там, где лист проекта их называет; для остальных этаж выбран условно.</p>
       <p><a target="_blank" rel="noopener noreferrer" href="https://www.cayan.net/projects/dorrabay/">Страница проекта Cayan</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.bayut.com/buildings/dorra-bay/">Справочник Bayut</a></p>
       <ul id="interior-source-list"></ul>
     </details>
@@ -1750,7 +1763,7 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
   <section id="interior-walk" aria-labelledby="interior-walk-title" hidden>
     <div id="interior-look" aria-label="Обзор интерьера"></div>
     <header class="interior-hud glass">
-      <div><p class="eyebrow">Концептуальный интерьер · пример панорамы</p><h2 id="interior-walk-title"></h2><p id="interior-evidence"></p></div>
+      <div><p class="eyebrow">Условная планировка · вид из 3D-атласа</p><h2 id="interior-walk-title"></h2><p id="interior-evidence"></p></div>
       <div class="interior-buttons">
         <button type="button" class="btn btn-glass" data-interior="catalog">Планировки</button>
         <button type="button" class="btn btn-glass" data-interior="exit">К карте</button>
@@ -1764,8 +1777,16 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
         <button type="button" data-step="KeyD" aria-label="Шаг вправо">→</button>
       </div>
       <div class="interior-navigation glass">
-        <p class="interior-desktop">WASD или стрелки — шаг · перетаскивание — обзор · Q/E — поворот</p>
+        <p class="interior-desktop">WASD или стрелки — шаг · Shift — быстрее · перетаскивание — обзор · Q/E — поворот</p>
         <p class="interior-touch">Стрелки — шаг · жест по сцене — обзор</p>
+        <div><label for="interior-level">Этаж</label><select id="interior-level"></select>
+        <label for="interior-side">Окна</label><select id="interior-side"><option value="canal">На канал</option><option value="city">На город</option></select></div>
+        <div class="interior-light" role="group" aria-label="Время суток">
+          <button type="button" class="btn btn-glass" data-interior-light="day" aria-pressed="false">День</button>
+          <button type="button" class="btn btn-glass" data-interior-light="gold" aria-pressed="false" aria-label="Золотой час"><span class="interior-long">Золотой час</span><span class="interior-short" aria-hidden="true">Золото</span></button>
+          <button type="button" class="btn btn-glass" data-interior-light="blue" aria-pressed="false">Вечер</button>
+          <button type="button" class="btn btn-glass" data-interior-light="sunset" aria-pressed="false" aria-label="Закат за 20 секунд"><span class="interior-long">Закат за 20 с</span><span class="interior-short" aria-hidden="true">Закат</span></button>
+        </div>
         <div><label for="interior-room">Перейти</label><select id="interior-room"></select>
         <button type="button" class="btn btn-glass" data-interior="start">На старт</button></div>
       </div>
@@ -1773,6 +1794,6 @@ body[data-inspecting="true"] #hero,body[data-inspecting="true"] #street{display:
   </section>
 </dialog>
 
-<script src="atlas.js?v=bd8bc52f2e87" defer></script>
+<script src="atlas.js?v=37d06524485a" defer></script>
 </body>
 </html>
