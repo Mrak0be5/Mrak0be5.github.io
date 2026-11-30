@@ -1315,7 +1315,7 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
 .interior-hud .eyebrow { font-size:10px; line-height:1.25; }
 .interior-hud h2 { font-size:clamp(22px,4vw,30px) !important; }
 #interior-evidence { margin:3px 0 0; font-size:11px; color:var(--muted); }
-.interior-buttons { display:flex; gap:6px; pointer-events:auto; }
+.interior-buttons { display:flex; flex-wrap:wrap; gap:6px; pointer-events:auto; }
 .interior-foot { pointer-events:none; position:absolute; bottom:var(--bottom); left:var(--left); right:var(--right); display:flex; align-items:flex-end; justify-content:flex-end; gap:10px; }
 .interior-navigation { pointer-events:auto; padding:8px; border-radius:12px; width:max-content; max-width:100%; }
 .interior-navigation p { color:var(--muted); font-size:12px; margin:0 0 4px; }
@@ -1346,6 +1346,7 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
 @media(max-width:530px) {
   .interior-hud { flex-direction:column; gap:5px; }
   .interior-buttons .btn { min-height:34px; font-size:12px; }
+  .interior-navigation { padding:7px; }
   .interior-navigation > div { flex-wrap:wrap; }
   .interior-navigation select { max-width:100%; flex:1 1 40%; font-size:12px; min-height:34px; }
   .interior-navigation > div { gap:4px; }
@@ -1355,6 +1356,15 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
   .interior-short { display:inline; }
   .interior-navigation [data-interior="start"] { min-height:32px; font-size:12px; }
 }
+
+#interior-local-level { color:var(--sand); font-size:11px; margin:3px 0 0; }
+#interior-floors:not([hidden]) { display:flex; flex-wrap:wrap; gap:4px; }
+#interior-floors button { min-height:38px; padding:5px 8px; font-size:12px; }
+#interior-floors button:disabled { opacity:.42; cursor:default; }
+#interior-share-panel { position:absolute; z-index:2; top:var(--share-top,calc(var(--top) + 140px)); right:var(--right); left:var(--left); margin-left:auto; width:min(420px,calc(100% - var(--left) - var(--right))); max-height:calc(100% - var(--share-top,155px) - var(--bottom)); overflow:auto; padding:12px; border-radius:12px; background:#10282b; font-size:13px; }
+#interior-share-panel p { margin:6px 0; color:var(--muted); }
+#interior-share-panel input { display:block; width:100%; margin-top:4px; padding:8px; color:var(--text); background:#0b1b1d; border:1px solid var(--line-strong); border-radius:6px; }
+#interior-share-panel div { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 </style>
 </head>
 <body data-mode="aerial" data-panel="">
@@ -1790,7 +1800,7 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
       <div><p class="eyebrow">Dorra Bay · Dubai Marina Atlas</p><h2 id="interior-title">Прогулка по интерьерам</h2></div>
       <button type="button" class="btn btn-glass" data-interior="exit">К карте</button>
     </header>
-    <p class="interior-disclosure">Выберите этаж на разрезе и квартиру на плане или в списке, затем «Войти и пройтись». За окнами — 3D-модель Марины из атласа. Места семи типов взяты с мини-схем брошюры Cayan; остальные места, планировки без чертежа и мебель условны.</p>
+    <p class="interior-disclosure">Выберите демонстрационный тип на плане или в списке и нажмите «Войти и пройтись». За окнами видна 3D-модель Марины. Привязка интерьеров и нумерация уровней относятся к модели атласа.</p>
     <div class="interior-browser">
       <section class="interior-map" aria-labelledby="interior-map-title">
         <div class="interior-map-head">
@@ -1801,7 +1811,7 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
           <canvas id="interior-elevation" role="img" aria-label="Разрез Dorra Bay по этажам: щёлкните этаж"></canvas>
           <canvas id="interior-plan" tabindex="0" role="img" aria-label="План выбранного этажа: щёлкните квартиру, двойной щелчок — войти. С клавиатуры: стрелки влево и вправо — квартира, вверх и вниз — этаж, Enter — войти"></canvas>
         </div>
-        <p class="interior-map-legend"><span><i class="key-brochure"></i>место по брошюре</span><span><i class="key-spot"></i>место условное</span><span><i class="key-sea"></i>окна на море</span><span><i class="key-marina"></i>окна на марину</span></p>
+        <p class="interior-map-legend"><span><i class="key-brochure"></i>тип по брошюре</span><span><i class="key-spot"></i>место условное</span><span><i class="key-sea"></i>окна на море</span><span><i class="key-marina"></i>окна на марину</span></p>
         <div class="interior-map-foot">
           <p id="interior-map-info" aria-live="polite"></p>
           <button type="button" id="interior-map-enter" class="btn btn-primary">Войти и пройтись</button>
@@ -1811,7 +1821,7 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
     </div>
     <details id="interior-sources">
       <summary>Источники типологий</summary>
-      <p>Размеры комнат, площадь, этажи и место на этаже семи типов (1BR A, 1BR E, 2BR A, 2BR B, 2BR F, 3BR C, 3BR D) взяты с листов 15–21 брошюры Cayan. 1BR C и 2BR C — по опубликованным схемам Bayut и площадям из объявлений. Для дуплекса 3BR, садовой террасы, пентхауса, таунхауса и 4BR открытые материалы подтверждают формат и площадь, а планировка и место на этаже условны.</p>
+      <p>Размеры комнат, площадь, этажи и место на этаже семи типов (1BR A, 1BR E, 2BR A, 2BR B, 2BR F, 3BR C, 3BR D) взяты с листов 15–21 брошюры Cayan. 1BR C и 2BR C — по опубликованным схемам Bayut и площадям из объявлений. У дуплекса 3BR, пентхауса и 4BR площадь взята из объявлений или сделки. Для типа с садовой террасой и таунхауса открытые материалы подтверждают формат, их общая площадь и площадь террас неизвестны. Размеры террас и мебель в этой демонстрации условны.</p>
       <p><a target="_blank" rel="noopener noreferrer" href="https://www.cayan.net/projects/dorrabay/">Страница проекта Cayan</a> · <a target="_blank" rel="noopener noreferrer" href="https://d1ov4zfz2t2vta.cloudfront.net/storage/project_files/Dorra%20bay%20brochure.pdf">Брошюра Cayan, PDF</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.bayut.com/buildings/dorra-bay/">Справочник Bayut</a></p>
       <ul id="interior-source-list"></ul>
     </details>
@@ -1819,13 +1829,22 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
   <section id="interior-walk" aria-labelledby="interior-walk-title" hidden>
     <div id="interior-look" aria-label="Обзор интерьера"></div>
     <header class="interior-hud glass">
-      <div><p class="eyebrow">Условная планировка · вид из 3D-атласа</p><h2 id="interior-walk-title"></h2><p id="interior-evidence"></p></div>
+      <div><p class="eyebrow">Демонстрация · условная геопривязка</p><h2 id="interior-walk-title"></h2><p id="interior-evidence"></p><p id="interior-local-level" hidden></p></div>
       <div class="interior-buttons">
         <button type="button" class="btn btn-glass" data-interior="catalog">Выбор квартиры</button>
         <button type="button" class="btn btn-glass" id="interior-minimap-toggle" aria-pressed="false" aria-controls="interior-minimap-wrap">План</button>
+        <button type="button" class="btn btn-glass" id="interior-share" aria-controls="interior-share-panel" aria-expanded="false">Поделиться</button>
         <button type="button" class="btn btn-glass" data-interior="exit">К карте</button>
       </div>
     </header>
+    <section id="interior-share-panel" class="glass" aria-label="Ссылка на вид" hidden>
+      <label for="interior-share-url">Ссылка на демонстрационный вид</label>
+      <input id="interior-share-url" type="url" readonly>
+      <p>Выделите ссылку для передачи. Офлайн-ссылка открывается с тем же файлом на этом ПК.</p>
+      <div><button type="button" class="btn btn-glass" id="interior-share-native" hidden>Отправить через устройство</button>
+      <a id="interior-share-open" href="#view=">Открыть вид</a></div>
+      <p id="interior-share-status" role="status"></p>
+    </section>
     <div id="interior-minimap-wrap" class="glass" hidden><canvas id="interior-minimap" role="img" aria-label="План квартиры: точка — вы, конус — направление взгляда; щелчок переносит туда"></canvas></div>
     <div class="interior-foot">
       <div class="interior-pad glass" role="group" aria-label="Шаги">
@@ -1837,7 +1856,11 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
       <div class="interior-navigation glass">
         <p class="interior-desktop">WASD или стрелки — шаг · Shift — быстрее · перетаскивание — обзор · Q/E — поворот</p>
         <p class="interior-touch">Стрелки — шаг · жест по сцене — обзор</p>
-        <div><label for="interior-level">Этаж</label><select id="interior-level"></select>
+        <div id="interior-floors" role="group" aria-label="Та же типология на соседнем этаже" hidden>
+          <button type="button" class="btn btn-glass" data-floor-step="-1">↓ Этаж ниже</button>
+          <button type="button" class="btn btn-glass" data-floor-step="1">↑ Этаж выше</button>
+        </div>
+        <div><label for="interior-level" id="interior-level-label">Этаж</label><select id="interior-level"></select>
         <label for="interior-side">Окна</label><select id="interior-side"><option value="sea">На море</option><option value="marina">На марину</option></select></div>
         <div class="interior-light" role="group" aria-label="Время суток">
           <button type="button" class="btn btn-glass" data-interior-light="day" aria-pressed="false">День</button>
@@ -1846,12 +1869,12 @@ body[data-interior] #explorer-surface > :not(#view) { visibility:hidden !importa
           <button type="button" class="btn btn-glass" data-interior-light="sunset" aria-pressed="false" aria-label="Закат за 20 секунд"><span class="interior-long">Закат за 20 с</span><span class="interior-short" aria-hidden="true">Закат</span></button>
         </div>
         <div><label for="interior-room">Перейти</label><select id="interior-room"></select>
-        <button type="button" class="btn btn-glass" data-interior="start">На старт</button></div>
+        <button type="button" class="btn btn-glass" data-interior="start">На вход</button></div>
       </div>
     </div>
   </section>
 </dialog>
 
-<script src="atlas.js?v=dbb5de4f396e" defer></script>
+<script src="atlas.js?v=176bde4e7f26" defer></script>
 </body>
 </html>
