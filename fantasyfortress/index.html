@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>FantasyFortress</title>
+    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <link rel="stylesheet" href="TemplateData/style.css">
+  <!-- DW-FIT -->
+<style>
+html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#151923; }
+#unity-container, #unity-container.unity-mobile, #unity-container.unity-desktop {
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+}
+/* Шаблон Unity ставит обёртке inline 960×540 — растягиваем на весь бокс. */
+#unity-fullscreen-container { width:100% !important; height:100% !important; }
+#unity-canvas { display:block; width:100% !important; height:100% !important; }
+#unity-footer { display:none; }
+</style>
+<script>
+window.addEventListener('load', function () {
+  var box = document.getElementById('unity-container');
+  var canvas = document.getElementById('unity-canvas');
+  var fit = function () {
+    // Всё окно, но не уже 4:3 (полосы сверху и снизу) и не шире 21:9 (полосы по бокам).
+    var h = Math.min(window.innerHeight, window.innerWidth * 3 / 4);
+    var w = Math.min(window.innerWidth, h * 21 / 9);
+    box.style.width = Math.round(w) + 'px';
+    box.style.height = Math.round(h) + 'px';
+    // Бюджет пикселей буфера — 1920×1080.
+    var scale = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt((1920 * 1080) / Math.max(1, box.clientWidth * box.clientHeight)));
+    canvas.width = Math.max(1, Math.floor(box.clientWidth * scale));
+    canvas.height = Math.max(1, Math.floor(box.clientHeight * scale));
+  };
+  fit(); window.addEventListener('resize', fit);
+  document.addEventListener('fullscreenchange', fit);
+});
+// Аудит 07.11 (2.4.1): F5 в игре — «сохранить», а браузер перезагружал страницу; Ctrl+S — не «Сохранить страницу»,
+// Tab (другой дварф) — не уводит фокус с холста, F1 — не справка браузера. preventDefault не мешает Unity получить клавишу.
+window.addEventListener('keydown', function (e) {
+  var k = e.key;
+  if (k === 'F5' || k === 'F1' || k === 'Tab' || (e.ctrlKey || e.metaKey) && e.code === 'KeyS') e.preventDefault();
+}, true);
+</script>
+<!-- /DW-FIT -->
+<!-- DW-STORAGE -->
+<script>
+// Право записи получают до запуска Unity и загрузки IDBFS. Общий ключ охватывает все миры приложения.
+(function (root) {
+  'use strict';
+  if (root.DWStorage) return;
+  var owns = false, epoch = 0, started = false;
+  var key = 'dwarf3d:persistent-storage:v1';
+  // Круг r18 21.11 (проверка в браузере): язык панели — как у игры до её запуска (Ui/Loc.cs): ?lang=en|ru, иначе язык браузера
+  // (русский, украинский, белорусский — по-русски). Сохранённый в игре выбор лежит в IDBFS и до Unity недоступен.
+  var lang = (function () {
+    var q = /[?&]lang=(en|ru)\b/.exec(root.location.search);
+    if (q) return q[1];
+    var l = (navigator.language || 'ru').toLowerCase();
+    return /^(ru|uk|be)\b/.test(l) ? 'ru' : 'en';
+  })();
+  var TEXT = {
+    ru: { retry: 'Проверить снова',
+      insecure: 'Хранилище доступно только в защищённом браузере с Web Locks. Запись отключена; существующие сохранения не изменены.',
+      busy: 'Игра уже открыта в другой вкладке. Эта вкладка не записывает сохранения. Закройте предыдущую вкладку и нажмите «Проверить снова».',
+      failed: 'Не удалось запустить игру. Перезагрузите вкладку; сохранения не удалены.',
+      denied: 'Не удалось получить доступ к хранилищу. Запись отключена.' },
+    en: { retry: 'Check again',
+      insecure: 'Saving needs a secure browser with Web Locks. Saving is off; existing saves are unchanged.',
+      busy: 'The game is already open in another tab. This tab does not save. Close the other tab and press “Check again”.',
+      failed: 'The game failed to start. Reload the tab; your saves are not deleted.',
+      denied: 'Could not access storage. Saving is off.' }
+  }[lang];
+  function show(message) {
+    var panel = document.getElementById('dw-storage-status');
+    if (!panel) {
+      panel = document.createElement('section');
+      panel.id = 'dw-storage-status';
+      panel.style.cssText = 'position:fixed;inset:16px;z-index:100;background:#151923;color:#eee;padding:24px;font:18px system-ui;overflow:auto';
+      var text = document.createElement('p');
+      text.id = 'dw-storage-message'; panel.appendChild(text);
+      var retry = document.createElement('button');
+      retry.textContent = TEXT.retry;
+      // Новый документ заново получает право и только затем читает актуальное дерево IDBFS.
+      retry.onclick = function () { root.location.reload(); };
+      panel.appendChild(retry); document.body.appendChild(panel);
+    }
+    document.getElementById('dw-storage-message').textContent = message;
+  }
+  var api = {
+    get owns() { return owns; },
+    get epoch() { return epoch; },
+    start: function (factory, canvas, config, progress) {
+      if (started) return Promise.reject(new Error('Unity уже запущена'));
+      started = true;
+      config.autoSyncPersistentDataPath = false;
+      return new Promise(function (resolve, reject) {
+        if (!root.isSecureContext || !navigator.locks) {
+          show(TEXT.insecure);
+          return; // Unity не создаёт виртуальные файлы и не запускает незащищённый autosync.
+        }
+        navigator.locks.request(key, { mode: 'exclusive', ifAvailable: true }, function (lock) {
+          if (!lock) {
+            show(TEXT.busy);
+            return;
+          }
+          owns = true; epoch++;
+          // Удержание до уничтожения документа, включая скрытие/заморозку. Таймаута и принудительного перехвата нет.
+          return new Promise(function () {
+            Promise.resolve().then(function () { return factory(canvas, config, progress); }).then(resolve, function (err) {
+              // После ошибки старта могли остаться callbacks Unity: не освобождаем право до перезагрузки страницы.
+              show(TEXT.failed);
+              reject(err);
+            });
+          });
+        }).catch(function (err) { show(TEXT.denied); reject(err); });
+      });
+    }
+  };
+  Object.defineProperty(root, 'DWStorage', {value: Object.freeze(api)});
+})(window);
+
+</script>
+<!-- /DW-STORAGE -->
+</head>
+  <body>
+    <div id="unity-container" class="unity-desktop">
+      <div id="unity-fullscreen-container">
+        <canvas id="unity-canvas" width="960" height="540" tabindex="-1"></canvas>
+        <div id="unity-loading-container">
+          <div id="unity-loading-bar">
+            <div id="unity-logo"></div>
+            <div id="unity-progress-bar-empty">
+              <div id="unity-progress-bar-full"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="unity-warning"> </div>
+      <div id="unity-footer">
+        <div id="unity-logo-title-footer"></div>
+        <div id="unity-fullscreen-button"></div>
+        <div id="unity-build-title">FantasyFortress</div>
+      </div>
+    </div>
+    <script>
+      let canvas = document.querySelector("#unity-canvas");
+      let fullscreenContainer = document.querySelector("#unity-fullscreen-container");
+
+      // Shows a temporary message banner/ribbon for a few seconds, or
+      // a permanent error message on top of the canvas if type=='error'.
+      // If type=='warning', a yellow highlight color is used.
+      // Modify or remove this function to customize the visually presented
+      // way that non-critical warnings and error messages are presented to the
+      // user.
+      function unityShowBanner(msg, type) {
+        var warningBanner = document.querySelector("#unity-warning");
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
+        }
+        var div = document.createElement('div');
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == 'error') div.style = 'background: red; padding: 10px;';
+        else {
+          if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
+          setTimeout(function() {
+            warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/web_out.loader.js?v=r28-20261130";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/web_out.data.unityweb?v=r28-20261130",
+        frameworkUrl: buildUrl + "/web_out.framework.js.unityweb?v=r28-20261130",
+        codeUrl: buildUrl + "/web_out.wasm.unityweb?v=r28-20261130",
+        streamingAssetsUrl: "StreamingAssets",
+
+        // If you have a custom web site structure, or want to place multiple Unity build instances on the same page,
+        // you can pass fullscreenElementID: "my-unity-fullscreen-container-id", in this configuration field to
+        // explicitly point to the element tree root that is displayed in fullscreen mode.
+        fullscreenElementID: "unity-fullscreen-container",
+
+        companyName: "MulticastGames",
+        productName: "FantasyFortress",
+        productVersion: "0.1.0",
+        showBanner: unityShowBanner,
+        // errorHandler: function(err, url, line) {
+        //    alert("error " + err + " occurred at line " + line);
+        //    // Return 'true' if you handled this error and don't want Unity
+        //    // to process it further, 'false' otherwise.
+        //    return true;
+        // },
+      };
+
+      // By default, Unity keeps WebGL canvas render target size matched with
+      // the DOM size of the canvas element (scaled by window.devicePixelRatio)
+      // Set this to false if you want to decouple this synchronization from
+      // happening inside the engine, and you would instead like to size up
+      // the canvas DOM size and WebGL render target sizes yourself.
+      // config.matchWebGLToCanvasSize = false;
+
+      // If you would like all file writes inside Unity Application.persistentDataPath
+      // directory to automatically persist so that the contents are remembered when
+      // the user revisits the site the next time, uncomment the following line:
+      config.autoSyncPersistentDataPath = false;
+      // This autosyncing is currently not the default behavior to avoid regressing
+      // existing user projects that might rely on the earlier manual
+      // JS_FileSystem_Sync() behavior, but in future Unity version, this will be
+      // expected to change.
+
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        // Mobile device style: fill the whole browser client area with the game canvas:
+
+        var meta = document.createElement('meta');
+        meta.name = 'viewport';
+        meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
+        document.getElementsByTagName('head')[0].appendChild(meta);
+        document.querySelector("#unity-container").className = "unity-mobile";
+        canvas.className = "unity-mobile";
+
+        // To lower canvas resolution on mobile devices to gain some
+        // performance, uncomment the following line:
+        // config.devicePixelRatio = 1;
+
+
+      } else {
+        // Desktop style: Render the game canvas container in a window that can be maximized to fullscreen:
+        fullscreenContainer.style.width = "960px";
+        fullscreenContainer.style.height = "540px";
+      }
+
+
+      config.matchWebGLToCanvasSize = false;
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = () => {
+        const loadingContainer = document.querySelector("#unity-loading-container");
+        const progressBarFull = document.querySelector("#unity-progress-bar-full");
+
+        DWStorage.start(createUnityInstance, canvas, config, (progress) => {
+          if (progress < 1) {
+            loadingContainer.style.display = "block";
+            progressBarFull.style.width = 100 * progress + "%";
+          } else {
+            loadingContainer.style.display = "none";
+          }
+        }).then((unityInstance) => {
+                document.querySelector("#unity-fullscreen-button").onclick = () => {
+                  unityInstance.SetFullscreen(1);
+                };
+
+              }).catch((message) => {
+                alert(message);
+              });
+            };
+
+      document.body.appendChild(script);
+
+    </script>
+  </body>
+</html>

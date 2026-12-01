@@ -1,0 +1,30 @@
+{
+    "project":  "dwarf3d",
+    "tag":  "r28-20261130",
+    "built":  "2026-12-01T15:49:24",
+    "files":  {
+                  "Build/web_out.data.unityweb":  15793262,
+                  "Build/web_out.framework.js.unityweb":  78431,
+                  "Build/web_out.loader.js":  48779,
+                  "Build/web_out.wasm.unityweb":  13176885,
+                  "index.html":  13534,
+                  "StreamingAssets/Music/alarm_horns.mp3":  1355485,
+                  "StreamingAssets/Music/calm_forge.mp3":  1723498,
+                  "StreamingAssets/Music/calm_hearth.mp3":  1706257,
+                  "StreamingAssets/Music/calm_lanterns.mp3":  1730081,
+                  "StreamingAssets/Music/calm_mead.mp3":  1707825,
+                  "StreamingAssets/Music/calm_stone.mp3":  1750770,
+                  "TemplateData/favicon.ico":  2305,
+                  "TemplateData/fullscreen-button.png":  175,
+                  "TemplateData/MemoryProfiler.png":  665,
+                  "TemplateData/progress-bar-empty-dark.png":  96,
+                  "TemplateData/progress-bar-empty-light.png":  109,
+                  "TemplateData/progress-bar-full-dark.png":  74,
+                  "TemplateData/progress-bar-full-light.png":  84,
+                  "TemplateData/style.css":  1666,
+                  "TemplateData/unity-logo-dark.png":  3042,
+                  "TemplateData/unity-logo-light.png":  3077,
+                  "TemplateData/unity-logo-title-footer.png":  1151,
+                  "TemplateData/webmemd-icon.png":  1670
+              }
+}
