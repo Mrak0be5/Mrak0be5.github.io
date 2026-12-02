@@ -1,12 +1,12 @@
 {
     "project":  "dwarf3d",
-    "tag":  "r28-20261130",
-    "built":  "2026-12-01T15:49:24",
+    "tag":  "r29-20261202",
+    "built":  "2026-12-02T07:36:41",
     "files":  {
-                  "Build/web_out.data.unityweb":  15793262,
+                  "Build/web_out.data.unityweb":  15796033,
                   "Build/web_out.framework.js.unityweb":  78431,
                   "Build/web_out.loader.js":  48779,
-                  "Build/web_out.wasm.unityweb":  13176885,
+                  "Build/web_out.wasm.unityweb":  13176961,
                   "index.html":  13534,
                   "StreamingAssets/Music/alarm_horns.mp3":  1355485,
                   "StreamingAssets/Music/calm_forge.mp3":  1723498,
