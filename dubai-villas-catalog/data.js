@@ -83,7 +83,7 @@ window.VILLA_CATALOG = {
       ],
       "videos": [
         {
-          "src": "https://mrak0be5.github.io/dubai-villas-catalog/videos/arthur1109_calida_vh.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1nIwP_bHMrOX2umr-C5SbUKPI7Xq-zqjL&export=download",
           "caption": "Видео Артура 3:47 · WhatsApp 09.11",
           "poster": "gallery/arthur1109_calida_vh-video-poster.webp"
         }
@@ -7015,7 +7015,7 @@ window.VILLA_CATALOG = {
       "detailPage": "properties/samantha_ji_gardenhall500.html",
       "videos": [
         {
-          "src": "videos/samantha_ji_gardenhall500-f0ec0da37b3a22.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1YMRnufiWrXxD98BZ6JTkxWhYO7DcPzEU&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/samantha_ji_gardenhall500-88e1e86dc3545c.webp"
         }
@@ -7638,17 +7638,17 @@ window.VILLA_CATALOG = {
       "detailPage": "properties/damac_hills_samantha_1558.html",
       "videos": [
         {
-          "src": "videos/damac_hills_samantha_1558-74eff2965cbbf0.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1pkQ-S3Y10WliwKQMdeIiRAHTnGtv18Nz&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/damac_hills_samantha_1558-2c7b85bf4e3dac.webp"
         },
         {
-          "src": "videos/damac_hills_samantha_1558-85cd693b824b67.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1TtNcS_Tzh1RxQgMpZd8Y-vlPbTEzIBig&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/damac_hills_samantha_1558-2c7b85bf4e3dac.webp"
         },
         {
-          "src": "videos/damac_hills_samantha_1558-33e04a50ac4b37.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1CfunJm89eduHzWmjNmIq44wpKgJjA1Ds&export=download",
           "caption": "Видео риэлтора · 0:29",
           "poster": "gallery/damac_hills_samantha_1558-2c7b85bf4e3dac.webp"
         }
@@ -9713,7 +9713,7 @@ window.VILLA_CATALOG = {
       "detailPage": "properties/samantha_jebel550.html",
       "videos": [
         {
-          "src": "videos/samantha_jebel550-b69ced3c6bb3a0.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1YYIM2gUteWWw6udzLMbV6wSNZoBVwePh&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/samantha_jebel550-f583c2f74f5298.webp"
         }
@@ -9806,7 +9806,7 @@ window.VILLA_CATALOG = {
       "detailPage": "properties/samantha_jp600.html",
       "videos": [
         {
-          "src": "videos/samantha_jp600-13ede217c6f861.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1nSDpjvZfQKC0OF5dvABnHZWtagRwXT3N&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/samantha_jp600-818a508f7aef0f.webp"
         }
@@ -9893,7 +9893,7 @@ window.VILLA_CATALOG = {
       "detailPage": "properties/samantha_belair600.html",
       "videos": [
         {
-          "src": "videos/samantha_belair600-ab0347e1f8d88e.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1M5AMtWDRDTzN_Rxy6saE2cNaVrqF5R5A&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/samantha_belair600-537177029f6e13.webp"
         }
@@ -10262,7 +10262,7 @@ window.VILLA_CATALOG = {
       "detailPage": "properties/carly_santorini378.html",
       "videos": [
         {
-          "src": "videos/carly_santorini378-97f99fe745dd2a.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1BN1nL8AtrGG-dx25fbqWj44_attq8H4M&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/carly_santorini378-9c70b49663ee66.webp"
         }
@@ -10325,7 +10325,7 @@ window.VILLA_CATALOG = {
       "detailPage": "properties/arthur_f64.html",
       "videos": [
         {
-          "src": "videos/arthur_f64-6da516185270a5.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1sM2RLWrYufJmPQR3dG94EHyoD2ZyMVWH&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/arthur_f64-6da516185270a5-poster.webp"
         }
@@ -10743,7 +10743,7 @@ window.VILLA_CATALOG = {
       "detailPage": "properties/turf.html",
       "videos": [
         {
-          "src": "videos/turf-2fea0685156d7a.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1O-9dL4-w5sm5_FQxyDRaSwfmfp79o6aA&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/turf-ed74eb575ae071.webp"
         }
@@ -10832,7 +10832,7 @@ window.VILLA_CATALOG = {
       "detailPage": "properties/yasmin_samantha_425.html",
       "videos": [
         {
-          "src": "videos/yasmin_samantha_425-e6784969403f19.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1Zr0rlGXIqHgoORwvhFezt3bwnJvnbY5H&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/yasmin_samantha_425-3ae7750c59973a.webp"
         }
@@ -11047,12 +11047,12 @@ window.VILLA_CATALOG = {
       "detailPage": "properties/rahul_ar3.html",
       "videos": [
         {
-          "src": "videos/rahul_ar3-bd53c8f3c3dd0b.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1fzpZFNzpN22VCyjhNs3uYt8X122VjScj&export=download",
           "caption": "Видео риэлтора",
           "poster": "gallery/rahul_ar3-dca0a15965ce1e.webp"
         },
         {
-          "src": "videos/rahul_ar3-2fad6b95106e3c.mp4",
+          "src": "https://drive.usercontent.google.com/download?id=1SsXG8pIjFeOg3z7V5pwecmtqPjvz8BHC&export=download",
           "caption": "Видео риэлтора · интерьер, 3:02",
           "poster": "gallery/rahul_ar3-dca0a15965ce1e.webp"
         }
