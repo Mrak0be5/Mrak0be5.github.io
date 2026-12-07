@@ -401,6 +401,7 @@ dialog::backdrop { background: #1c221ca8; backdrop-filter: blur(4px); }
 .gallery-viewport { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; align-items: center; padding: 0 12px; }
 .gallery-stage { position: relative; display: grid; place-items: center; height: min(66dvh, 840px); min-height: 160px; min-width: 0; overflow: hidden; background: #141915; border-radius: 10px; touch-action: pan-y pinch-zoom; }
 .gallery-stage > img, .gallery-stage > video { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.gallery-stage > iframe { display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
 .gallery-nav { width: 44px; height: 44px; padding: 0 0 3px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); font-size: 28px; line-height: 1; }
 .gallery-nav:hover { background: var(--soft); }
 .gallery-nav:disabled { opacity: .35; cursor: default; }

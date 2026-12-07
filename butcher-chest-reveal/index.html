@@ -20,16 +20,17 @@
       width: min(92vw, calc((100vh - 170px) * 9 / 16), 540px); aspect-ratio: 9 / 16; border-radius: 22px; overflow: hidden;
       border: 3px solid #1a1033; box-shadow: 0 0 0 2px #ffd35a55, 0 18px 60px #000a, 0 0 80px #ffb81c33; background: #000;
     }
-    video { width: 100%; height: 100%; display: block; object-fit: cover; }
+    video,iframe.dv { width: 100%; height: 100%; display: block; object-fit: cover; }
     ul { max-width: 640px; margin: 22px 0 0; padding-left: 20px; line-height: 1.55; font-size: 14px; opacity: .8; }
     a { color: #ffd35a; }
-  </style>
+  iframe.dv{border:0;}
+</style>
 </head>
 <body>
   <h1>Butcher hero — 3D открытие сундуков</h1>
   <p class="sub">Unity 6 · Built-in RP · toon-шейдер с контурами · процедурные 3D-сундуки · синтезированный звук. Запись сделана в редакторе покадрово (1080×1920, 60 FPS).</p>
   <div class="frame">
-    <video src="https://drive.usercontent.google.com/download?id=1BnDjj_GMG-7isLcOvCpLnGV_4mo-m09w&amp;export=download" poster="poster.jpg" controls playsinline preload="metadata"></video>
+    <iframe class="dv" src="https://drive.google.com/file/d/1BnDjj_GMG-7isLcOvCpLnGV_4mo-m09w/preview" title="Видео" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>
   </div>
   <ul>
     <li>Knightly: Common → Uncommon → Rare, заряд, взрыв, карточка предмета</li>

@@ -702,7 +702,23 @@
     return box;
   }
 
+  // Ролики лежат на Google Диске: в <video> на чужом сайте Диск их не отдаёт (403), поэтому его плеер в iframe.
+  function driveId(src) {
+    const m = /^https:\/\/drive\.usercontent\.google\.com\/download\?id=([\w-]+)/.exec(src || '');
+    return m ? m[1] : '';
+  }
+
   function videoElement(item, label, controls = false) {
+    const id = driveId(item.src);
+    if (id) {
+      if (!controls) return el('span');
+      const frame = el('iframe', 'drive-video');
+      frame.src = `https://drive.google.com/file/d/${id}/preview`;
+      frame.title = label;
+      frame.allow = 'autoplay; fullscreen';
+      frame.allowFullscreen = true;
+      return frame;
+    }
     const video = el('video');
     video.controls = controls;
     video.playsInline = true;
@@ -729,6 +745,7 @@
   }
 
   function pauseVideos(container) {
+    container.querySelectorAll('iframe.drive-video').forEach((frame) => frame.remove());
     container.querySelectorAll('video').forEach((video) => {
       video.pause();
       video.muted = true;

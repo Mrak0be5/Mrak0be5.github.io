@@ -41,7 +41,7 @@
     .film{position:relative;margin:0}
     .film::before{content:"";position:absolute;inset:12px -12px -12px 12px;border:1px solid #58333b;border-radius:17px;z-index:-1}
     .player{overflow:hidden;aspect-ratio:9/16;border:1px solid #53454d;border-radius:13px;background:#050507;box-shadow:0 22px 70px #0007}
-    video{display:block;width:100%;height:100%;object-fit:contain;background:#050507}
+    video,iframe.dv{display:block;width:100%;height:100%;object-fit:contain;background:#050507}
     figcaption{display:flex;justify-content:space-between;gap:15px;font-size:10px;letter-spacing:.08em;color:#918791;margin-top:24px;text-transform:uppercase}
     figcaption span:first-child{color:#cabfc8}
     footer{border-top:1px solid var(--line);padding:22px 0 30px;display:flex;justify-content:space-between;gap:20px;color:#77717c;font-size:11px;line-height:1.5}
@@ -50,7 +50,8 @@
     @media(max-width:760px){.shell{width:min(510px,calc(100% - 38px))}header{padding:22px 0}main{grid-template-columns:1fr;gap:33px;padding:34px 0 39px}.intro{text-align:center}.eyebrow{justify-content:center}h1{font-size:82px;line-height:.88;margin:24px 0 19px}h1 span{display:inline}h1 span::before{content:" "}.tagline{font-size:20px;margin-bottom:12px}.description{margin:0 auto 20px;font-size:14px;max-width:320px}.credits{justify-content:center;margin-bottom:22px}.actions{justify-content:center;gap:18px}.film{width:min(350px,calc(100% - 20px));margin:auto}.film::before{inset:9px -9px -9px 9px}footer{font-size:10px}}
     @media(max-width:370px){h1{font-size:69px}.credits{gap:5px}.credit{font-size:10px;padding:7px 8px}.home{font-size:11px}.brand{font-size:10px;gap:8px}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important}.download:hover{transform:none}}
-  </style>
+  iframe.dv{border:0;}
+</style>
 </head>
 <body>
   <div class="shell">
@@ -76,10 +77,7 @@
       </section>
       <figure class="film">
         <div class="player">
-          <video controls playsinline preload="metadata" poster="poster.jpg" aria-label="Butcher Hero, the Astra 6 reel">
-            <source src="https://drive.usercontent.google.com/download?id=1LcgNa0MLTjjlGecyv7srb8uqcFBh64d1&amp;export=download" type="video/mp4">
-            Your browser cannot play this video. <a href="https://drive.google.com/file/d/1LcgNa0MLTjjlGecyv7srb8uqcFBh64d1/view">Download the MP4.</a>
-          </video>
+          <iframe class="dv" src="https://drive.google.com/file/d/1LcgNa0MLTjjlGecyv7srb8uqcFBh64d1/preview" title="Butcher Hero, the Astra 6 reel" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>
         </div>
         <figcaption><span>Sound on for the full experience</span><span>9:16 · EN</span></figcaption>
       </figure>
